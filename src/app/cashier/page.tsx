@@ -450,6 +450,7 @@ export default function CashierPwaPage() {
                   <input
                     type={showPin ? 'text' : 'password'}
                     inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     required
                     value={pin}

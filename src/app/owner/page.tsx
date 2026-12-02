@@ -325,6 +325,7 @@ export default function OwnerDashboardPage() {
           <input
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email usaha"
@@ -335,6 +336,7 @@ export default function OwnerDashboardPage() {
               type={showPassword ? 'text' : 'password'}
               required
               minLength={6}
+              autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Password (min 6 karakter)"
