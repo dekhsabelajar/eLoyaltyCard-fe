@@ -1,13 +1,15 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, CheckCircle2, Gift, History, Loader2, Moon, QrCode, RotateCcw, Sparkles, Sun } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Gift, History, Loader2, Moon, QrCode, RotateCcw, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { CrispQrCode } from '@/components/CrispQrCode';
 import { LuxuryCard } from '@/components/LuxuryCard';
+import { LuxuryNotice } from '@/components/LuxuryNotice';
 import { useTheme } from '@/components/Providers';
+import { StampCelebrationModal } from '@/components/StampCelebrationModal';
 import { apiFetch } from '@/lib/api';
 import { buildCustomerQrValue } from '@/lib/qr';
 import { supabaseBrowser } from '@/lib/supabase';
@@ -70,6 +72,8 @@ export default function CustomerCardPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'card' | 'rewards' | 'history'>('card');
   const [stampToast, setStampToast] = useState<string | null>(null);
+  const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const [unlockedRewardTitle, setUnlockedRewardTitle] = useState<string | null>(null);
 
   const loadBusiness = () => {
     if (!slug) return;
@@ -117,8 +121,13 @@ export default function CustomerCardPage() {
           const updated = payload.new as Customer;
           setCustomer((prev) => {
             if (prev && updated.current_stamps > prev.current_stamps) {
-              setStampToast('Stamp baru masuk! Terima kasih telah berkunjung ✨');
-              setTimeout(() => setStampToast(null), 4000);
+              const newlyUnlocked = rewards.find(
+                (r) => prev.current_stamps < r.stamps_required && updated.current_stamps >= r.stamps_required
+              );
+              setUnlockedRewardTitle(newlyUnlocked?.title ?? null);
+              setCelebrationOpen(true);
+              setStampToast('Stamp baru masuk! Terima kasih telah berkunjung.');
+              setTimeout(() => setStampToast(null), 4500);
             }
             return updated;
           });
@@ -132,7 +141,7 @@ export default function CustomerCardPage() {
     return () => {
       supabaseBrowser.removeChannel(channel);
     };
-  }, [customer?.id]);
+  }, [customer?.id, rewards]);
 
   const handleAccess = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -258,13 +267,27 @@ export default function CustomerCardPage() {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            className="mb-4 p-3.5 rounded-2xl gold-shimmer text-[#121826] font-bold text-sm flex items-center gap-2 shadow-lg"
+            className="mb-4"
           >
-            <Sparkles className="w-5 h-5 shrink-0" />
-            <span>{stampToast}</span>
+            <LuxuryNotice
+              variant="success"
+              message={stampToast}
+              onDismiss={() => setStampToast(null)}
+            />
           </motion.div>
         )}
       </AnimatePresence>
+
+      {customer && (
+        <StampCelebrationModal
+          open={celebrationOpen}
+          businessName={business.name}
+          currentStamps={customer.current_stamps}
+          maxStamps={business.card_config?.maxStamps || 10}
+          unlockedRewardTitle={unlockedRewardTitle}
+          onClose={() => setCelebrationOpen(false)}
+        />
+      )}
 
       {!customer ? (
         <motion.form
@@ -275,9 +298,9 @@ export default function CustomerCardPage() {
         >
           <h2 className="text-lg font-bold">Buka Kartu Stamp Anda</h2>
           <p className="text-xs opacity-75">
-            Cukup masukkan nomor WhatsApp Anda. Tanpa registrasi akun & tanpa download aplikasi.
+            Cukup masukkan nomor WhatsApp Anda. Tanpa registrasi akun &amp; tanpa download aplikasi.
           </p>
-          {error && <p className="text-xs text-red-500 font-medium">{error}</p>}
+          {error && <LuxuryNotice variant="error" message={error} onDismiss={() => setError('')} />}
           <div>
             <label className="block text-xs font-semibold mb-1">Nomor WhatsApp *</label>
             <input

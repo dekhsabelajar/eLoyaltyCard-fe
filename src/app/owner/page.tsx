@@ -8,6 +8,8 @@ import {
   Building2,
   Check,
   Copy,
+  CreditCard,
+  Crown,
   Download,
   Eye,
   EyeOff,
@@ -19,6 +21,8 @@ import {
   Palette,
   Plus,
   QrCode,
+  Save,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -28,6 +32,7 @@ import Link from 'next/link';
 import React, { useCallback, useEffect, useState } from 'react';
 import { CrispQrCode } from '@/components/CrispQrCode';
 import { LuxuryCard } from '@/components/LuxuryCard';
+import { LuxuryNotice, NoticeVariant } from '@/components/LuxuryNotice';
 import { useTheme } from '@/components/Providers';
 import { API_URL, apiFetch } from '@/lib/api';
 
@@ -44,6 +49,9 @@ interface Business {
   slug: string;
   template_type: string;
   logo_url?: string | null;
+  plan_type?: 'free' | 'starter' | 'pro';
+  stamp_quota?: number;
+  stamps_used?: number;
   card_config: {
     primaryColor?: string;
     secondaryColor?: string;
@@ -54,6 +62,16 @@ interface Business {
     inactiveDaysThreshold?: number;
     waGreetingTemplate?: string;
   };
+}
+
+interface PricingPlan {
+  code: 'free' | 'starter' | 'pro';
+  name: string;
+  stamps: number;
+  priceIdr: number;
+  popular?: boolean;
+  description: string;
+  features: string[];
 }
 
 export default function OwnerDashboardPage() {
@@ -79,12 +97,12 @@ export default function OwnerDashboardPage() {
   const [obBranch, setObBranch] = useState('Cabang Utama');
   const [obCashierName, setObCashierName] = useState('Kasir 1');
   const [obCashierPin, setObCashierPin] = useState('123456');
-  const [showObPin, setShowObPin] = useState(false);
+  const [showObPin, setShowObPin] = useState(true);
   const [onboardingLoading, setOnboardingLoading] = useState(false);
 
   // Dashboard states
   const [tab, setTab] = useState<
-    'analytics' | 'retention' | 'customize' | 'rewards' | 'branches' | 'qr-meja' | 'export'
+    'analytics' | 'retention' | 'customize' | 'rewards' | 'branches' | 'qr-meja' | 'plans' | 'export'
   >('analytics');
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [analytics, setAnalytics] = useState<any>(null);
@@ -93,11 +111,25 @@ export default function OwnerDashboardPage() {
   const [menus, setMenus] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [cashiers, setCashiers] = useState<any[]>([]);
-  const [toast, setToast] = useState('');
+  const [plans, setPlans] = useState<PricingPlan[]>([]);
+  const [planUsage, setPlanUsage] = useState<{
+    plan_type: string;
+    stamp_quota: number;
+    stamps_used: number;
+    remaining: number;
+  } | null>(null);
+  const [planOrders, setPlanOrders] = useState<any[]>([]);
+  const [notice, setNotice] = useState<{ variant: NoticeVariant; text: string } | null>(null);
+
+  // Bulk card customization states
+  const [pendingLogoFile, setPendingLogoFile] = useState<File | null>(null);
+  const [pendingLogoPreview, setPendingLogoPreview] = useState<string | null>(null);
+  const [hasUnsavedCardChanges, setHasUnsavedCardChanges] = useState(false);
 
   // Action loading states
-  const [savingConfig, setSavingConfig] = useState(false);
-  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [savingBulk, setSavingBulk] = useState(false);
+  const [orderingPlan, setOrderingPlan] = useState<string | null>(null);
+  const [paymentNote, setPaymentNote] = useState('');
   const [addingReward, setAddingReward] = useState(false);
   const [addingMenu, setAddingMenu] = useState(false);
   const [addingBranch, setAddingBranch] = useState(false);
@@ -121,9 +153,9 @@ export default function OwnerDashboardPage() {
     setOrigin(window.location.origin);
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+  const showNotice = (text: string, variant: NoticeVariant = 'success') => {
+    setNotice({ variant, text });
+    setTimeout(() => setNotice(null), 4500);
   };
 
   const loadAll = useCallback(async (authToken: string) => {
@@ -132,13 +164,18 @@ export default function OwnerDashboardPage() {
       const bizRes = await apiFetch<{ business: Business }>('/owner/business', { token: authToken });
       setBusiness(bizRes.business);
 
-      const [anaRes, retRes, rewRes, menRes, brRes, casRes] = await Promise.all([
+      const [anaRes, retRes, rewRes, menRes, brRes, casRes, planRes] = await Promise.all([
         apiFetch('/owner/analytics', { token: authToken }),
         apiFetch<{ customers: any[] }>('/owner/customers/inactive', { token: authToken }),
         apiFetch<{ rewards: any[] }>('/owner/rewards', { token: authToken }),
         apiFetch<{ menus: any[] }>('/owner/menus', { token: authToken }),
         apiFetch<{ branches: any[] }>('/owner/branches', { token: authToken }),
         apiFetch<{ cashiers: any[] }>('/owner/cashiers', { token: authToken }),
+        apiFetch<{
+          plans: PricingPlan[];
+          current: { plan_type: string; stamp_quota: number; stamps_used: number; remaining: number };
+          orders: any[];
+        }>('/owner/plans', { token: authToken }),
       ]);
 
       setAnalytics(anaRes);
@@ -147,6 +184,9 @@ export default function OwnerDashboardPage() {
       setMenus(menRes.menus);
       setBranches(brRes.branches);
       setCashiers(casRes.cashiers);
+      setPlans(planRes.plans);
+      setPlanUsage(planRes.current);
+      setPlanOrders(planRes.orders);
       if (brRes.branches[0]) setNewCashierBranch((prev) => prev || brRes.branches[0].id);
     } finally {
       setDashboardLoading(false);
@@ -213,50 +253,79 @@ export default function OwnerDashboardPage() {
       setToken(res.token);
       setBusiness(res.business);
       await loadAll(res.token);
-      showToast('Usaha berhasil dibuat!');
+      showNotice('Usaha berhasil dibuat dengan kuota gratis 30x stamp!', 'success');
     } catch (err: any) {
-      showToast(err.message);
+      showNotice(err.message, 'error');
     } finally {
       setOnboardingLoading(false);
     }
   };
 
-  const saveCardConfig = async () => {
+  const handleSelectLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (pendingLogoPreview) URL.revokeObjectURL(pendingLogoPreview);
+    setPendingLogoFile(file);
+    setPendingLogoPreview(URL.createObjectURL(file));
+    setHasUnsavedCardChanges(true);
+  };
+
+  const handleBulkSaveCard = async () => {
     if (!token || !business) return;
-    setSavingConfig(true);
+    setSavingBulk(true);
     try {
+      let latestLogoUrl = business.logo_url;
+      if (pendingLogoFile) {
+        const fd = new FormData();
+        fd.append('logo', pendingLogoFile);
+        const logoRes = await apiFetch<{ logo_url: string }>('/owner/business/logo', {
+          method: 'POST',
+          token,
+          body: fd,
+        });
+        latestLogoUrl = logoRes.logo_url;
+      }
+
       const res = await apiFetch<{ business: Business }>('/owner/business', {
         method: 'PATCH',
         token,
-        body: JSON.stringify({ name: business.name, card_config: business.card_config }),
+        body: JSON.stringify({
+          name: business.name,
+          logo_url: latestLogoUrl,
+          card_config: business.card_config,
+        }),
       });
       setBusiness(res.business);
-      showToast('Pengaturan kartu disimpan!');
+      setPendingLogoFile(null);
+      if (pendingLogoPreview) {
+        URL.revokeObjectURL(pendingLogoPreview);
+        setPendingLogoPreview(null);
+      }
+      setHasUnsavedCardChanges(false);
+      showNotice('Seluruh perubahan desain kartu & aturan berhasil disimpan sekaligus!', 'success');
     } catch (err: any) {
-      showToast(err.message);
+      showNotice(err.message, 'error');
     } finally {
-      setSavingConfig(false);
+      setSavingBulk(false);
     }
   };
 
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !token) return;
-    const fd = new FormData();
-    fd.append('logo', file);
-    setUploadingLogo(true);
+  const handleOrderPlan = async (planCode: 'starter' | 'pro') => {
+    if (!token) return;
+    setOrderingPlan(planCode);
     try {
-      const res = await apiFetch<{ business: Business }>('/owner/business/logo', {
+      await apiFetch('/owner/plans/order', {
         method: 'POST',
         token,
-        body: fd,
+        body: JSON.stringify({ plan_code: planCode, payment_note: paymentNote }),
       });
-      setBusiness(res.business);
-      showToast('Logo berhasil diunggah!');
+      setPaymentNote('');
+      await loadAll(token);
+      showNotice('Pengajuan upgrade paket berhasil dikirim! Menunggu persetujuan Admin.', 'success');
     } catch (err: any) {
-      showToast(err.message);
+      showNotice(err.message, 'error');
     } finally {
-      setUploadingLogo(false);
+      setOrderingPlan(null);
     }
   };
 
@@ -274,6 +343,7 @@ export default function OwnerDashboardPage() {
       a.download = `eloyaltycard-${business?.slug || 'report'}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
+      showNotice('Laporan Excel (.xlsx) berhasil diunduh.', 'success');
     } finally {
       setDownloadingExcel(false);
     }
@@ -322,35 +392,41 @@ export default function OwnerDashboardPage() {
               {dark ? <Sun className="w-4 h-4 text-[#C6A75E]" /> : <Moon className="w-4 h-4 text-[#1F2A44]" />}
             </button>
           </div>
-          {authError && <p className="text-xs text-red-500 text-center">{authError}</p>}
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email usaha"
-            className="w-full px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-          />
-          <div className="relative">
+          {authError && <LuxuryNotice variant="error" message={authError} onDismiss={() => setAuthError('')} />}
+          <div>
+            <label className="block text-xs font-semibold mb-1">Email Usaha</label>
             <input
-              type={showPassword ? 'text' : 'password'}
+              type="email"
               required
-              minLength={6}
-              autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password (min 6 karakter)"
-              className="w-full pl-4 pr-11 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="nama@usahaanda.com"
+              className="w-full px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl opacity-70 hover:opacity-100"
-              aria-label={showPassword ? 'Sembunyikan Password' : 'Lihat Password'}
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">Password</label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimal 6 karakter"
+                className="w-full pl-4 pr-11 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl opacity-70 hover:opacity-100"
+                aria-label={showPassword ? 'Sembunyikan Password' : 'Lihat Password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           <button
             type="submit"
@@ -377,15 +453,20 @@ export default function OwnerDashboardPage() {
 
   if (!business) {
     return (
-      <div className="min-h-screen py-10 px-4 max-w-2xl mx-auto">
+      <div className="min-h-screen py-8 px-4 sm:px-6 max-w-3xl mx-auto">
         <form
           onSubmit={handleOnboarding}
-          className="rounded-3xl p-7 bg-[#E8DCC8]/60 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-xl space-y-5"
+          className="rounded-3xl p-6 sm:p-8 bg-white/85 dark:bg-[#1F2A44] border border-[#C6A75E]/35 shadow-2xl space-y-7"
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#C6A75E]/20 pb-5">
             <div>
-              <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-semibold">Setup Awal</p>
-              <h1 className="text-2xl font-bold">Pilih 1 dari 8 Template Usaha</h1>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#C6A75E]/15 text-[#C6A75E] text-[11px] font-bold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" /> Setup Awal Usaha • Bonus 30 Stamp Gratis
+              </span>
+              <h1 className="text-2xl font-bold mt-2">Siapkan Kartu Loyalitas Bisnis Anda</h1>
+              <p className="text-xs opacity-75 mt-1">
+                Lengkapi 3 langkah singkat di bawah ini untuk langsung mengaktifkan kartu digital &amp; PWA Kasir.
+              </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Link
@@ -416,76 +497,129 @@ export default function OwnerDashboardPage() {
               </button>
             </div>
           </div>
-          {toast && <p className="text-xs text-red-500 font-semibold">{toast}</p>}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {templates.map((t) => (
-              <button
-                type="button"
-                key={t.type}
-                onClick={() => setObTemplate(t.type)}
-                className={`p-3 rounded-2xl border text-left text-xs font-bold transition ${
-                  obTemplate === t.type
-                    ? 'gold-shimmer text-[#121826] border-[#C6A75E]'
-                    : 'bg-white/60 dark:bg-[#121826] border-[#C6A75E]/25'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {notice && <LuxuryNotice variant={notice.variant} message={notice.text} onDismiss={() => setNotice(null)} />}
 
-          <div className="grid sm:grid-cols-2 gap-3">
-            <input
-              required
-              value={obName}
-              onChange={(e) => {
-                setObName(e.target.value);
-                setObSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
-              }}
-              placeholder="Nama Usaha (cth: Kopi Senja)"
-              className="px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-            />
-            <input
-              required
-              value={obSlug}
-              onChange={(e) => setObSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-              placeholder="Slug URL (cth: kopi-senja)"
-              className="px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-            />
-            <input
-              required
-              value={obBranch}
-              onChange={(e) => setObBranch(e.target.value)}
-              placeholder="Nama Cabang Pertama"
-              className="px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-            />
-            <div className="flex gap-2">
-              <input
-                required
-                value={obCashierName}
-                onChange={(e) => setObCashierName(e.target.value)}
-                placeholder="Nama Kasir"
-                className="flex-1 px-3 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-              />
-              <div className="relative w-32">
-                <input
-                  type={showObPin ? 'text' : 'password'}
-                  required
-                  maxLength={6}
-                  value={obCashierPin}
-                  onChange={(e) => setObCashierPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="PIN 6 Digit"
-                  className="w-full pl-3 pr-8 py-3 rounded-2xl bg-white/80 dark:bg-[#121826] border border-[#C6A75E]/30 text-sm text-center font-bold"
-                />
+          {/* Step 1: Template */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full gold-shimmer text-[#121826] text-xs font-extrabold flex items-center justify-center">
+                1
+              </span>
+              <h2 className="font-bold text-sm">Pilih Kategori Usaha (Otomatis Mengisi Menu &amp; Hadiah)</h2>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {templates.map((t) => (
                 <button
                   type="button"
-                  onClick={() => setShowObPin((p) => !p)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 opacity-70 hover:opacity-100"
-                  aria-label="Toggle PIN"
+                  key={t.type}
+                  onClick={() => setObTemplate(t.type)}
+                  className={`p-3.5 rounded-2xl border text-left text-xs font-bold transition ${
+                    obTemplate === t.type
+                      ? 'gold-shimmer text-[#121826] border-[#C6A75E] shadow-md'
+                      : 'bg-[#E8DCC8]/35 dark:bg-[#121826] border-[#C6A75E]/25 hover:border-[#C6A75E]'
+                  }`}
                 >
-                  {showObPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  <p>{t.label}</p>
+                  <p className={`text-[10px] font-normal mt-0.5 ${obTemplate === t.type ? 'text-[#121826]/75' : 'opacity-65'}`}>
+                    {t.defaultMenu}
+                  </p>
                 </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Step 2: Identitas Usaha */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full gold-shimmer text-[#121826] text-xs font-extrabold flex items-center justify-center">
+                2
+              </span>
+              <h2 className="font-bold text-sm">Identitas Usaha</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Nama Usaha *</label>
+                <input
+                  required
+                  value={obName}
+                  onChange={(e) => {
+                    setObName(e.target.value);
+                    setObSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+                  }}
+                  placeholder="Contoh: Kopi Senja"
+                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/35 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Slug URL Kartu *</label>
+                <input
+                  required
+                  value={obSlug}
+                  onChange={(e) => setObSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                  placeholder="kopi-senja"
+                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/35 text-sm font-mono"
+                />
+                <p className="text-[11px] opacity-65 mt-1">
+                  Link QR Meja: <span className="font-mono">/c/{obSlug || 'slug-usaha'}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 3: Cabang & Kasir (Spacious on Smartphone, Tablet, & Laptop) */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full gold-shimmer text-[#121826] text-xs font-extrabold flex items-center justify-center">
+                3
+              </span>
+              <h2 className="font-bold text-sm">Cabang &amp; Akun Kasir Pertama</h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Nama Cabang *</label>
+                <input
+                  required
+                  value={obBranch}
+                  onChange={(e) => setObBranch(e.target.value)}
+                  placeholder="Cabang Utama"
+                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/35 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">Nama Kasir *</label>
+                <input
+                  required
+                  value={obCashierName}
+                  onChange={(e) => setObCashierName(e.target.value)}
+                  placeholder="Kasir 1"
+                  className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/35 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">PIN Login Kasir (6 Digit) *</label>
+                <div className="relative">
+                  <input
+                    type={showObPin ? 'text' : 'password'}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    maxLength={6}
+                    value={obCashierPin}
+                    onChange={(e) => setObCashierPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    className="w-full pl-4 pr-11 py-3 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/35 text-base font-mono tracking-[0.3em] font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowObPin((p) => !p)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl opacity-75 hover:opacity-100"
+                    aria-label={showObPin ? 'Sembunyikan PIN Kasir' : 'Lihat PIN Kasir'}
+                  >
+                    {showObPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <p className="text-[11px] opacity-65 mt-1">Dipakai kasir saat masuk di PWA `/cashier`.</p>
               </div>
             </div>
           </div>
@@ -493,7 +627,7 @@ export default function OwnerDashboardPage() {
           <button
             type="submit"
             disabled={onboardingLoading}
-            className="w-full py-3.5 rounded-2xl gold-shimmer text-[#121826] font-bold shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
+            className="w-full py-4 rounded-2xl gold-shimmer text-[#121826] font-bold text-sm shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
           >
             {onboardingLoading && <Loader2 className="w-4 h-4 animate-spin" />}
             {onboardingLoading ? 'Menyiapkan Usaha...' : 'Buat Usaha & Masuk Dashboard'}
@@ -506,12 +640,19 @@ export default function OwnerDashboardPage() {
   const customerPortalUrl = `${origin}/c/${business.slug}`;
 
   return (
-    <div className="min-h-screen max-w-6xl mx-auto px-4 py-6">
+    <div className="min-h-screen max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <header className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-semibold">Owner Dashboard</p>
-          <h1 className="text-2xl font-bold">{business.name}</h1>
-          <p className="text-xs opacity-70">
+          <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
+            <h1 className="text-2xl font-bold">{business.name}</h1>
+            {planUsage && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1F2A44] text-[#e7d195] border border-[#C6A75E]/40">
+                Kuota: {planUsage.remaining} / {planUsage.stamp_quota} Stamp
+              </span>
+            )}
+          </div>
+          <p className="text-xs opacity-70 mt-0.5">
             Link Kartu Pelanggan: <code className="font-bold">/c/{business.slug}</code>
           </p>
         </div>
@@ -537,8 +678,10 @@ export default function OwnerDashboardPage() {
         </div>
       </header>
 
-      {toast && (
-        <div className="mb-4 p-3 rounded-2xl gold-shimmer text-[#121826] text-xs font-bold">{toast}</div>
+      {notice && (
+        <div className="mb-4">
+          <LuxuryNotice variant={notice.variant} message={notice.text} onDismiss={() => setNotice(null)} />
+        </div>
       )}
 
       <div className="flex overflow-x-auto sm:flex-wrap gap-2 mb-6 pb-1">
@@ -549,6 +692,7 @@ export default function OwnerDashboardPage() {
           { id: 'rewards', label: 'Hadiah & Menu', icon: Gift },
           { id: 'branches', label: 'Cabang & Kasir', icon: Building2 },
           { id: 'qr-meja', label: 'QR Meja', icon: QrCode },
+          { id: 'plans', label: 'Paket & Kuota', icon: CreditCard },
           { id: 'export', label: 'Export & Arsip', icon: Download },
         ].map((item) => {
           const Icon = item.icon;
@@ -609,8 +753,8 @@ export default function OwnerDashboardPage() {
               </div>
 
               {analytics.dailyChart?.length > 0 && (
-                <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
-                  <h3 className="font-bold text-sm mb-3">Aktivitas Stamp & Penukaran Harian</h3>
+                <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
+                  <h3 className="font-bold text-sm mb-3">Aktivitas Stamp &amp; Penukaran Harian</h3>
                   <div className="flex items-end gap-2 h-36 pt-4">
                     {analytics.dailyChart.map((d: any) => {
                       const maxVal = Math.max(...analytics.dailyChart.map((x: any) => x.stamps + x.redeems), 1);
@@ -634,7 +778,7 @@ export default function OwnerDashboardPage() {
               )}
 
               <div className="grid md:grid-cols-2 gap-4">
-                <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
+                <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
                   <h3 className="font-bold text-sm mb-3">Menu / Layanan Terlaris</h3>
                   {analytics.topMenus.length === 0 ? (
                     <p className="text-xs opacity-60">Belum ada data transaksi.</p>
@@ -649,7 +793,7 @@ export default function OwnerDashboardPage() {
                     </div>
                   )}
                 </div>
-                <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
+                <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
                   <h3 className="font-bold text-sm mb-3">Cabang Tersibuk</h3>
                   {analytics.busiestBranches.length === 0 ? (
                     <p className="text-xs opacity-60">Belum ada data cabang.</p>
@@ -669,7 +813,7 @@ export default function OwnerDashboardPage() {
           )}
 
           {tab === 'retention' && (
-            <div className="rounded-3xl p-6 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
+            <div className="rounded-3xl p-6 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
               <div>
                 <h2 className="font-bold text-lg">Daftar Perlu Disapa (&gt; 30 Hari Tidak Berkunjung)</h2>
                 <p className="text-xs opacity-70">Klik Sapa via WA untuk mengirim pesan pengingat otomatis.</p>
@@ -705,30 +849,72 @@ export default function OwnerDashboardPage() {
           )}
 
           {tab === 'customize' && (
-            <div className="grid md:grid-cols-2 gap-6">
-              <div className="rounded-3xl p-6 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
-                <h2 className="font-bold text-lg">Kustomisasi Kartu & Aturan</h2>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Logo Usaha</label>
-                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1F2A44] dark:bg-[#121826] border border-[#C6A75E]/40 text-[#E8DCC8] text-xs font-bold cursor-pointer">
-                    {uploadingLogo ? (
-                      <Loader2 className="w-4 h-4 text-[#C6A75E] animate-spin" />
-                    ) : (
-                      <Upload className="w-4 h-4 text-[#C6A75E]" />
-                    )}
-                    {uploadingLogo ? 'Mengunggah...' : 'Upload Logo'}
-                    <input type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} disabled={uploadingLogo} />
-                  </label>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 rounded-3xl p-6 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 space-y-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Warna Kartu</label>
+                    <h2 className="font-bold text-lg">Kustomisasi Kartu &amp; Aturan (Bulk Update)</h2>
+                    <p className="text-xs opacity-70">
+                      Ubah nama, logo, warna, ikon, slot, cooldown, dan template WA lalu simpan sekaligus dalam 1 klik.
+                    </p>
+                  </div>
+                  {hasUnsavedCardChanges && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#C6A75E]/20 border border-[#C6A75E]/50 text-[#C6A75E] text-[11px] font-bold">
+                      Belum Disimpan
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5">Nama Usaha di Kartu</label>
+                    <input
+                      value={business.name}
+                      onChange={(e) => {
+                        setBusiness({ ...business, name: e.target.value });
+                        setHasUnsavedCardChanges(true);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1.5">Logo Usaha (Preview Instan)</label>
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2A44] dark:bg-[#121826] border border-[#C6A75E]/40 text-[#E8DCC8] text-xs font-bold cursor-pointer">
+                      <Upload className="w-4 h-4 text-[#C6A75E]" />
+                      {pendingLogoFile ? pendingLogoFile.name.slice(0, 18) : 'Pilih File Logo'}
+                      <input type="file" accept="image/*" className="hidden" onChange={handleSelectLogo} />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Warna Utama Kartu</label>
                     <input
                       type="color"
                       value={business.card_config.primaryColor || '#1F2A44'}
-                      onChange={(e) =>
-                        setBusiness({ ...business, card_config: { ...business.card_config, primaryColor: e.target.value } })
-                      }
+                      onChange={(e) => {
+                        setBusiness({
+                          ...business,
+                          card_config: { ...business.card_config, primaryColor: e.target.value },
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
+                      className="w-full h-10 rounded-xl cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Warna Aksen Progress</label>
+                    <input
+                      type="color"
+                      value={business.card_config.accentColor || '#C6A75E'}
+                      onChange={(e) => {
+                        setBusiness({
+                          ...business,
+                          card_config: { ...business.card_config, accentColor: e.target.value },
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
                       className="w-full h-10 rounded-xl cursor-pointer"
                     />
                   </div>
@@ -736,9 +922,13 @@ export default function OwnerDashboardPage() {
                     <label className="block text-xs font-semibold mb-1">Ikon Stamp</label>
                     <select
                       value={business.card_config.stampIcon || 'coffee'}
-                      onChange={(e) =>
-                        setBusiness({ ...business, card_config: { ...business.card_config, stampIcon: e.target.value } })
-                      }
+                      onChange={(e) => {
+                        setBusiness({
+                          ...business,
+                          card_config: { ...business.card_config, stampIcon: e.target.value },
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
                       className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                     >
                       <option value="coffee">Kopi</option>
@@ -758,75 +948,231 @@ export default function OwnerDashboardPage() {
                       min={3}
                       max={20}
                       value={business.card_config.maxStamps || 10}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setBusiness({
                           ...business,
                           card_config: { ...business.card_config, maxStamps: Number(e.target.value) },
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold mb-1">Cooldown Anti-Dobel (detik)</label>
+                    <label className="block text-xs font-semibold mb-1">Cooldown (detik)</label>
                     <input
                       type="number"
                       min={10}
                       max={300}
                       value={business.card_config.cooldownSeconds || 45}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setBusiness({
                           ...business,
                           card_config: { ...business.card_config, cooldownSeconds: Number(e.target.value) },
-                        })
-                      }
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Batas Disapa (hari)</label>
+                    <input
+                      type="number"
+                      min={7}
+                      max={180}
+                      value={business.card_config.inactiveDaysThreshold || 30}
+                      onChange={(e) => {
+                        setBusiness({
+                          ...business,
+                          card_config: { ...business.card_config, inactiveDaysThreshold: Number(e.target.value) },
+                        });
+                        setHasUnsavedCardChanges(true);
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                     />
                   </div>
                 </div>
+
                 <div>
                   <label className="block text-xs font-semibold mb-1">Template Pesan WA (Perlu Disapa)</label>
                   <textarea
                     rows={3}
                     value={business.card_config.waGreetingTemplate || ''}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setBusiness({
                         ...business,
                         card_config: { ...business.card_config, waGreetingTemplate: e.target.value },
-                      })
-                    }
+                      });
+                      setHasUnsavedCardChanges(true);
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                   />
                 </div>
+
                 <button
-                  disabled={savingConfig}
-                  onClick={saveCardConfig}
-                  className="w-full py-3 rounded-2xl gold-shimmer text-[#121826] font-bold text-sm shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
+                  disabled={savingBulk}
+                  onClick={handleBulkSaveCard}
+                  className="w-full py-3.5 rounded-2xl gold-shimmer text-[#121826] font-bold text-sm shadow-lg disabled:opacity-60 flex items-center justify-center gap-2"
                 >
-                  {savingConfig && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {savingConfig ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                  {savingBulk ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  {savingBulk ? 'Menyimpan Semua Perubahan...' : 'Simpan Semua Perubahan'}
                 </button>
               </div>
 
-              <div>
-                <p className="text-xs font-semibold mb-2 opacity-75">Preview Kartu Pelanggan</p>
+              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-2">
+                <p className="text-xs font-semibold opacity-75">Live Preview Kartu Pelanggan</p>
                 <LuxuryCard
                   businessName={business.name}
-                  logoUrl={business.logo_url}
+                  logoUrl={pendingLogoPreview || business.logo_url}
                   customerName="Pelanggan VIP"
                   whatsappNumber="6281234567890"
-                  currentStamps={3}
+                  currentStamps={4}
                   maxStamps={business.card_config.maxStamps || 10}
                   stampIcon={business.card_config.stampIcon || 'coffee'}
                   primaryColor={business.card_config.primaryColor || '#1F2A44'}
+                  accentColor={business.card_config.accentColor || '#C6A75E'}
                 />
               </div>
             </div>
           )}
 
+          {tab === 'plans' && planUsage && (
+            <div className="space-y-6">
+              <div className="rounded-3xl p-6 luxury-gradient text-[#E8DCC8] border border-[#C6A75E]/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-bold">
+                    Status Paket Aktif: {planUsage.plan_type.toUpperCase()}
+                  </p>
+                  <h2 className="text-2xl font-bold text-white mt-1">
+                    Sisa Kuota: {planUsage.remaining} Stamp
+                  </h2>
+                  <p className="text-xs text-[#E8DCC8]/75 mt-1">
+                    Terpakai {planUsage.stamps_used} dari total {planUsage.stamp_quota} kuota stamp.
+                  </p>
+                </div>
+                <div className="w-full sm:w-56 space-y-1.5">
+                  <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full gold-shimmer rounded-full"
+                      style={{
+                        width: `${Math.min(100, Math.round((planUsage.stamps_used / Math.max(1, planUsage.stamp_quota)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-right text-[#e7d195] font-semibold">
+                    {Math.round((planUsage.stamps_used / Math.max(1, planUsage.stamp_quota)) * 100)}% terpakai
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl p-4 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
+                <label className="block text-xs font-semibold mb-1">Catatan Pembayaran / Transfer (Opsional)</label>
+                <input
+                  value={paymentNote}
+                  onChange={(e) => setPaymentNote(e.target.value)}
+                  placeholder="Contoh: Transfer BCA a.n. Budi — untuk mempercepat verifikasi Admin"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {plans.map((p) => (
+                  <div
+                    key={p.code}
+                    className={`rounded-3xl p-6 flex flex-col justify-between border relative ${
+                      p.popular
+                        ? 'luxury-gradient text-[#E8DCC8] border-2 border-[#C6A75E] shadow-xl'
+                        : 'bg-white/80 dark:bg-[#1F2A44] border-[#C6A75E]/30'
+                    }`}
+                  >
+                    {p.popular && (
+                      <span className="absolute -top-3 right-4 px-3 py-0.5 rounded-full gold-shimmer text-[#121826] text-[10px] font-extrabold uppercase inline-flex items-center gap-1">
+                        <Crown className="w-3 h-3" /> Paling Hemat
+                      </span>
+                    )}
+                    <div>
+                      <p className="text-xs font-bold text-[#C6A75E] uppercase">
+                        {p.code === 'free' ? `${p.stamps}x Stamp` : `+${p.stamps}x Stamp`}
+                      </p>
+                      <h3 className={`text-lg font-bold mt-1 ${p.popular ? 'text-white' : ''}`}>{p.name}</h3>
+                      <p className="text-2xl font-extrabold text-[#C6A75E] mt-2">
+                        {p.priceIdr === 0 ? 'Rp 0' : `Rp ${p.priceIdr.toLocaleString('id-ID')}`}
+                      </p>
+                      <p className={`text-xs mt-2 ${p.popular ? 'text-[#E8DCC8]/80' : 'opacity-75'}`}>{p.description}</p>
+                      <ul className="mt-4 space-y-1.5 text-xs">
+                        {p.features.map((f) => (
+                          <li key={f} className="flex items-start gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-[#C6A75E] shrink-0 mt-0.5" />
+                            <span>{f}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {p.code === 'free' ? (
+                      <div className="mt-6 py-2.5 rounded-xl bg-white/10 border border-[#C6A75E]/30 text-center text-xs font-bold opacity-75">
+                        Paket Bawaan Aktif
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={orderingPlan === p.code}
+                        onClick={() => handleOrderPlan(p.code as 'starter' | 'pro')}
+                        className={`mt-6 w-full py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-60 ${
+                          p.popular
+                            ? 'gold-shimmer text-[#121826] shadow-lg'
+                            : 'bg-[#1F2A44] dark:bg-[#121826] text-[#E8DCC8] border border-[#C6A75E]/40'
+                        }`}
+                      >
+                        {orderingPlan === p.code && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {orderingPlan === p.code ? 'Mengirim Pengajuan...' : `Ajukan ${p.name}`}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {planOrders.length > 0 && (
+                <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
+                  <h3 className="font-bold text-sm">Riwayat Pengajuan Paket</h3>
+                  <div className="space-y-2">
+                    {planOrders.map((o) => (
+                      <div
+                        key={o.id}
+                        className="p-3.5 rounded-2xl bg-[#E8DCC8]/40 dark:bg-[#121826] flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-bold">
+                            +{o.stamps_amount} Stamp • Rp {Number(o.price_idr).toLocaleString('id-ID')}
+                          </p>
+                          <p className="text-[11px] opacity-70">
+                            {new Date(o.created_at).toLocaleString('id-ID')}
+                            {o.payment_note ? ` • ${o.payment_note}` : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase ${
+                            o.status === 'approved'
+                              ? 'bg-[#1F2A44] text-[#e7d195] border border-[#C6A75E]'
+                              : o.status === 'rejected'
+                              ? 'bg-[#3A1B24] text-[#F5DFC6]'
+                              : 'bg-[#C6A75E]/20 text-[#C6A75E]'
+                          }`}
+                        >
+                          {o.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {tab === 'rewards' && (
             <div className="grid md:grid-cols-2 gap-6">
-              <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
+              <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
                 <h3 className="font-bold text-base">Hadiah Bertingkat</h3>
                 <form
                   onSubmit={async (e) => {
@@ -840,6 +1186,7 @@ export default function OwnerDashboardPage() {
                       });
                       setNewRewardTitle('');
                       await loadAll(token);
+                      showNotice('Hadiah berhasil ditambahkan.', 'success');
                     } finally {
                       setAddingReward(false);
                     }
@@ -851,7 +1198,7 @@ export default function OwnerDashboardPage() {
                     value={newRewardTitle}
                     onChange={(e) => setNewRewardTitle(e.target.value)}
                     placeholder="Nama hadiah"
-                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                   />
                   <input
                     type="number"
@@ -888,7 +1235,7 @@ export default function OwnerDashboardPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="text-red-500 disabled:opacity-50"
+                        className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
                       >
                         {deletingId === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
@@ -897,7 +1244,7 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
-              <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
+              <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
                 <h3 className="font-bold text-base">Daftar Menu / Layanan</h3>
                 <form
                   onSubmit={async (e) => {
@@ -911,6 +1258,7 @@ export default function OwnerDashboardPage() {
                       });
                       setNewMenuName('');
                       await loadAll(token);
+                      showNotice('Menu berhasil ditambahkan.', 'success');
                     } finally {
                       setAddingMenu(false);
                     }
@@ -922,7 +1270,7 @@ export default function OwnerDashboardPage() {
                     value={newMenuName}
                     onChange={(e) => setNewMenuName(e.target.value)}
                     placeholder="Nama menu"
-                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                   />
                   <button
                     type="submit"
@@ -952,7 +1300,7 @@ export default function OwnerDashboardPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="text-red-500 disabled:opacity-50"
+                        className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
                       >
                         {deletingId === m.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
@@ -965,7 +1313,7 @@ export default function OwnerDashboardPage() {
 
           {tab === 'branches' && (
             <div className="grid md:grid-cols-2 gap-6">
-              <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
+              <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
                 <h3 className="font-bold text-base">Cabang Usaha</h3>
                 <form
                   onSubmit={async (e) => {
@@ -979,6 +1327,7 @@ export default function OwnerDashboardPage() {
                       });
                       setNewBranchName('');
                       await loadAll(token);
+                      showNotice('Cabang baru berhasil ditambahkan.', 'success');
                     } finally {
                       setAddingBranch(false);
                     }
@@ -990,7 +1339,7 @@ export default function OwnerDashboardPage() {
                     value={newBranchName}
                     onChange={(e) => setNewBranchName(e.target.value)}
                     placeholder="Nama cabang baru"
-                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                    className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                   />
                   <button
                     type="submit"
@@ -1018,7 +1367,7 @@ export default function OwnerDashboardPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="text-red-500 disabled:opacity-50"
+                        className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
                       >
                         {deletingId === b.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
@@ -1027,7 +1376,7 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
-              <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
+              <div className="rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
                 <h3 className="font-bold text-base">Akun Kasir (PIN 6 Digit)</h3>
                 <form
                   onSubmit={async (e) => {
@@ -1042,16 +1391,17 @@ export default function OwnerDashboardPage() {
                       setNewCashierName('');
                       setNewCashierPin('');
                       await loadAll(token);
+                      showNotice('Akun kasir berhasil ditambahkan.', 'success');
                     } finally {
                       setAddingCashier(false);
                     }
                   }}
-                  className="space-y-2"
+                  className="space-y-2.5"
                 >
                   <select
                     value={newCashierBranch}
                     onChange={(e) => setNewCashierBranch(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                    className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                   >
                     {branches.map((b) => (
                       <option key={b.id} value={b.id}>
@@ -1059,28 +1409,29 @@ export default function OwnerDashboardPage() {
                       </option>
                     ))}
                   </select>
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                     <input
                       required
                       value={newCashierName}
                       onChange={(e) => setNewCashierName(e.target.value)}
                       placeholder="Nama kasir"
-                      className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
+                      className="sm:col-span-6 px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                     />
-                    <div className="relative w-32">
+                    <div className="relative sm:col-span-4">
                       <input
                         type={showNewCashierPin ? 'text' : 'password'}
+                        inputMode="numeric"
                         required
                         maxLength={6}
                         value={newCashierPin}
                         onChange={(e) => setNewCashierPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="PIN 6 digit"
-                        className="w-full pl-2 pr-7 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs text-center"
+                        className="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs font-mono tracking-widest"
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewCashierPin((p) => !p)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 opacity-70"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-70"
                         aria-label="Toggle PIN Kasir"
                       >
                         {showNewCashierPin ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -1089,7 +1440,7 @@ export default function OwnerDashboardPage() {
                     <button
                       type="submit"
                       disabled={addingCashier}
-                      className="px-3 py-2 rounded-xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-60"
+                      className="sm:col-span-2 px-3 py-2.5 rounded-xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-60 flex items-center justify-center"
                     >
                       {addingCashier ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     </button>
@@ -1115,7 +1466,7 @@ export default function OwnerDashboardPage() {
                             setDeletingId(null);
                           }
                         }}
-                        className="text-red-500 disabled:opacity-50"
+                        className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
                       >
                         {deletingId === c.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
@@ -1127,7 +1478,7 @@ export default function OwnerDashboardPage() {
           )}
 
           {tab === 'qr-meja' && (
-            <div className="max-w-md mx-auto rounded-3xl p-6 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-xl text-center space-y-4">
+            <div className="max-w-md mx-auto rounded-3xl p-6 bg-white/85 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-xl text-center space-y-4">
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-semibold">QR Meja Kasir</p>
                 <h3 className="text-lg font-bold mt-1">{business.name}</h3>
@@ -1158,7 +1509,7 @@ export default function OwnerDashboardPage() {
 
           {tab === 'export' && (
             <div className="grid sm:grid-cols-2 gap-4">
-              <div className="rounded-3xl p-6 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
+              <div className="rounded-3xl p-6 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
                 <h3 className="font-bold text-base">Export Laporan Excel (.xlsx)</h3>
                 <p className="text-xs opacity-75">
                   Unduh data pelanggan, riwayat stamp, dan penukaran hadiah dalam format Excel.
@@ -1172,7 +1523,7 @@ export default function OwnerDashboardPage() {
                   {downloadingExcel ? 'Menyiapkan Excel...' : 'Download Laporan (.xlsx)'}
                 </button>
               </div>
-              <div className="rounded-3xl p-6 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
+              <div className="rounded-3xl p-6 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
                 <h3 className="font-bold text-base">Pengarsipan Data (&gt; 12 Bulan)</h3>
                 <p className="text-xs opacity-75">Arsipkan transaksi lama agar dashboard dan database tetap ringan.</p>
                 <button
@@ -1184,7 +1535,7 @@ export default function OwnerDashboardPage() {
                         method: 'POST',
                         token,
                       });
-                      showToast(`${res.archivedCount} transaksi lama berhasil diarsipkan.`);
+                      showNotice(`${res.archivedCount} transaksi lama berhasil diarsipkan.`, 'success');
                     } finally {
                       setArchiving(false);
                     }

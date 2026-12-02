@@ -23,6 +23,7 @@ import {
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CrispQrCode } from '@/components/CrispQrCode';
+import { LuxuryNotice } from '@/components/LuxuryNotice';
 import { useTheme } from '@/components/Providers';
 import { QrCameraScanner } from '@/components/QrCameraScanner';
 import { apiFetch } from '@/lib/api';
@@ -374,7 +375,7 @@ export default function CashierPwaPage() {
               {dark ? <Sun className="w-4 h-4 text-[#C6A75E]" /> : <Moon className="w-4 h-4 text-[#1F2A44]" />}
             </button>
           </div>
-          {loginError && <p className="text-xs text-red-500 text-center font-medium">{loginError}</p>}
+          {loginError && <LuxuryNotice variant="error" message={loginError} onDismiss={() => setLoginError('')} />}
 
           <div className="flex gap-2">
             <input
@@ -518,32 +519,35 @@ export default function CashierPwaPage() {
       </header>
 
       {feedback && (
-        <div
-          className={`mb-3 p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 ${
-            feedback.type === 'success'
-              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-              : 'bg-red-500/15 text-red-600 dark:text-red-300 border border-red-500/30'
-          }`}
-        >
-          <span>{feedback.text}</span>
+        <div className="mb-3">
+          <LuxuryNotice
+            variant={feedback.type}
+            message={feedback.text}
+            onDismiss={() => setFeedback(null)}
+          />
         </div>
       )}
 
       {lastUndoTx && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-[#E8DCC8]/70 dark:bg-[#1F2A44] border border-[#C6A75E]/30 flex items-center justify-between gap-2 text-xs">
-          <span>Stamp terakhir ({lastUndoTx.label}) dapat dibatalkan (maks 5 menit):</span>
-          <button
-            disabled={undoingId === lastUndoTx.id}
-            onClick={() => handleUndo(lastUndoTx.id)}
-            className="px-2.5 py-1 rounded-xl bg-red-500/15 text-red-600 dark:text-red-300 font-bold flex items-center gap-1 shrink-0 disabled:opacity-50"
-          >
-            {undoingId === lastUndoTx.id ? (
-              <Loader2 className="w-3 h-3 animate-spin" />
-            ) : (
-              <RotateCcw className="w-3 h-3" />
-            )}
-            Undo
-          </button>
+        <div className="mb-4">
+          <LuxuryNotice
+            variant="info"
+            message={`Stamp terakhir (${lastUndoTx.label}) dapat dibatalkan (maks 5 menit).`}
+            action={
+              <button
+                disabled={undoingId === lastUndoTx.id}
+                onClick={() => handleUndo(lastUndoTx.id)}
+                className="px-3 py-1 rounded-xl bg-[#3A1B24] text-[#F5DFC6] border border-[#C6A75E]/40 font-bold text-xs flex items-center gap-1 shrink-0 disabled:opacity-50"
+              >
+                {undoingId === lastUndoTx.id ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3 h-3" />
+                )}
+                Undo
+              </button>
+            }
+          />
         </div>
       )}
 
