@@ -22,6 +22,7 @@ import {
   Plus,
   QrCode,
   Save,
+  Search,
   Sparkles,
   Sun,
   Trash2,
@@ -106,7 +107,16 @@ export default function OwnerDashboardPage() {
   >('analytics');
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [analytics, setAnalytics] = useState<any>(null);
-  const [inactiveList, setInactiveList] = useState<any[]>([]);
+  const [customersList, setCustomersList] = useState<any[]>([]);
+  const [customerSummary, setCustomerSummary] = useState<{
+    total: number;
+    needGreeting3d: number;
+    needGreeting7d: number;
+    needGreeting30d: number;
+  }>({ total: 0, needGreeting3d: 0, needGreeting7d: 0, needGreeting30d: 0 });
+  const [customerFilter, setCustomerFilter] = useState<'all' | '3d' | '7d' | '30d'>('all');
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [rewards, setRewards] = useState<any[]>([]);
   const [menus, setMenus] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
@@ -164,9 +174,12 @@ export default function OwnerDashboardPage() {
       const bizRes = await apiFetch<{ business: Business }>('/owner/business', { token: authToken });
       setBusiness(bizRes.business);
 
-      const [anaRes, retRes, rewRes, menRes, brRes, casRes, planRes] = await Promise.all([
+      const [anaRes, custRes, rewRes, menRes, brRes, casRes, planRes] = await Promise.all([
         apiFetch('/owner/analytics', { token: authToken }),
-        apiFetch<{ customers: any[] }>('/owner/customers/inactive', { token: authToken }),
+        apiFetch<{
+          customers: any[];
+          summary: { total: number; needGreeting3d: number; needGreeting7d: number; needGreeting30d: number };
+        }>('/owner/customers', { token: authToken }),
         apiFetch<{ rewards: any[] }>('/owner/rewards', { token: authToken }),
         apiFetch<{ menus: any[] }>('/owner/menus', { token: authToken }),
         apiFetch<{ branches: any[] }>('/owner/branches', { token: authToken }),
@@ -179,7 +192,10 @@ export default function OwnerDashboardPage() {
       ]);
 
       setAnalytics(anaRes);
-      setInactiveList(retRes.customers);
+      setCustomersList(custRes.customers ?? []);
+      setCustomerSummary(
+        custRes.summary ?? { total: custRes.customers?.length ?? 0, needGreeting3d: 0, needGreeting7d: 0, needGreeting30d: 0 }
+      );
       setRewards(rewRes.rewards);
       setMenus(menRes.menus);
       setBranches(brRes.branches);
@@ -687,7 +703,14 @@ export default function OwnerDashboardPage() {
       <div className="flex overflow-x-auto sm:flex-wrap gap-2 mb-6 pb-1">
         {[
           { id: 'analytics', label: 'Analitik', icon: BarChart3 },
-          { id: 'retention', label: 'Perlu Disapa', icon: Users },
+          {
+            id: 'retention',
+            label:
+              customerSummary.needGreeting3d > 0
+                ? `Pelanggan (${customerSummary.total} • ${customerSummary.needGreeting3d} Sapa)`
+                : `Pelanggan (${customerSummary.total})`,
+            icon: Users,
+          },
           { id: 'customize', label: 'Kustomisasi Kartu', icon: Palette },
           { id: 'rewards', label: 'Hadiah & Menu', icon: Gift },
           { id: 'branches', label: 'Cabang & Kasir', icon: Building2 },
@@ -812,41 +835,194 @@ export default function OwnerDashboardPage() {
             </div>
           )}
 
-          {tab === 'retention' && (
-            <div className="rounded-3xl p-6 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-4">
-              <div>
-                <h2 className="font-bold text-lg">Daftar Perlu Disapa (&gt; 30 Hari Tidak Berkunjung)</h2>
-                <p className="text-xs opacity-70">Klik Sapa via WA untuk mengirim pesan pengingat otomatis.</p>
-              </div>
-              {inactiveList.length === 0 ? (
-                <p className="text-sm opacity-70">Semua pelanggan masih aktif berkunjung!</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {inactiveList.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-4 rounded-2xl bg-[#E8DCC8]/40 dark:bg-[#121826] flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="font-bold text-sm">{c.name || `+${c.whatsapp_number}`}</p>
-                        <p className="text-xs opacity-70">
-                          Stamp: {c.current_stamps} • Terakhir: {new Date(c.last_visit_at).toLocaleDateString('id-ID')}
-                        </p>
-                      </div>
-                      <a
-                        href={c.waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 rounded-xl gold-shimmer text-[#121826] font-bold text-xs flex items-center gap-1.5"
-                      >
-                        <MessageCircle className="w-4 h-4" /> Sapa via WA
-                      </a>
-                    </div>
-                  ))}
+          {tab === 'retention' && (() => {
+            const q = customerSearch.trim().toLowerCase();
+            const filteredCustomers = customersList.filter((c) => {
+              if (customerFilter === '3d' && (c.days_since_visit ?? 0) < 3) return false;
+              if (customerFilter === '7d' && (c.days_since_visit ?? 0) < 7) return false;
+              if (customerFilter === '30d' && (c.days_since_visit ?? 0) < 30) return false;
+              if (!q) return true;
+              const nameMatch = (c.name || '').toLowerCase().includes(q);
+              const phoneMatch = String(c.whatsapp_number || '').toLowerCase().includes(q);
+              return nameMatch || phoneMatch;
+            });
+
+            return (
+              <div className="rounded-3xl p-5 sm:p-6 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 space-y-5 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-lg">Daftar Pelanggan Loyalty &amp; Perlu Disapa</h2>
+                    <p className="text-xs opacity-75">
+                      Lihat seluruh nomor WhatsApp pelanggan terdaftar, pantau yang belum berkunjung ≥ 3, 7, atau 30 hari, lalu sapa langsung via WhatsApp.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                    <span className="px-3 py-1.5 rounded-xl bg-[#1F2A44] text-[#E8DCC8] border border-[#C6A75E]/40">
+                      Total: {customerSummary.total}
+                    </span>
+                    <span className="px-3 py-1.5 rounded-xl bg-[#C6A75E]/15 text-[#9A7B36] dark:text-[#e7d195] border border-[#C6A75E]/40">
+                      Perlu Disapa (≥ 3 hr): {customerSummary.needGreeting3d}
+                    </span>
+                  </div>
                 </div>
-              )}
-            </div>
-          )}
+
+                {/* Filter pills & search */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', label: `Semua (${customerSummary.total})` },
+                      { id: '3d', label: `Perlu Disapa ≥ 3 Hari (${customerSummary.needGreeting3d})` },
+                      { id: '7d', label: `Perlu Disapa ≥ 7 Hari (${customerSummary.needGreeting7d})` },
+                      { id: '30d', label: `Perlu Disapa ≥ 30 Hari (${customerSummary.needGreeting30d})` },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCustomerFilter(f.id as 'all' | '3d' | '7d' | '30d')}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                          customerFilter === f.id
+                            ? 'gold-shimmer text-[#121826] border-[#C6A75E]'
+                            : 'bg-[#E8DCC8]/40 dark:bg-[#121826] border-[#C6A75E]/25 hover:border-[#C6A75E]/60'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full md:w-64">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
+                    <input
+                      value={customerSearch}
+                      onChange={(e) => setCustomerSearch(e.target.value)}
+                      placeholder="Cari nama / nomor WA..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs focus:outline-none focus:ring-2 focus:ring-[#C6A75E]"
+                    />
+                  </div>
+                </div>
+
+                {filteredCustomers.length === 0 ? (
+                  <div className="py-10 text-center rounded-2xl bg-[#E8DCC8]/25 dark:bg-[#121826]/60 border border-[#C6A75E]/20">
+                    <p className="text-sm font-semibold opacity-80">
+                      {customersList.length === 0
+                        ? 'Belum ada pelanggan loyalty terdaftar.'
+                        : 'Tidak ada pelanggan pada filter atau pencarian ini.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-2xl border border-[#C6A75E]/25">
+                    <table className="w-full text-left border-collapse min-w-[680px]">
+                      <thead>
+                        <tr className="bg-[#1F2A44] text-[#E8DCC8] text-[11px] uppercase tracking-wider">
+                          <th className="py-3 px-4 font-bold">Pelanggan</th>
+                          <th className="py-3 px-4 font-bold">Nomor WhatsApp</th>
+                          <th className="py-3 px-4 font-bold">Stamp</th>
+                          <th className="py-3 px-4 font-bold">Kunjungan Terakhir</th>
+                          <th className="py-3 px-4 font-bold">Status Retensi</th>
+                          <th className="py-3 px-4 font-bold text-right">Aksi Sapa</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#C6A75E]/15 text-xs">
+                        {filteredCustomers.map((c) => {
+                          const days = c.days_since_visit ?? 0;
+                          const needsGreeting = days >= 3;
+                          const tierBadge =
+                            days >= 30
+                              ? {
+                                  label: `Perlu Disapa (${days} hr)`,
+                                  cls: 'bg-[#7A2E3A]/15 text-[#7A2E3A] dark:bg-[#7A2E3A]/35 dark:text-[#f5b7c0] border-[#7A2E3A]/40',
+                                }
+                              : days >= 7
+                                ? {
+                                    label: `Perlu Disapa (${days} hr)`,
+                                    cls: 'bg-[#C6A75E]/25 text-[#8A6922] dark:text-[#f0d890] border-[#C6A75E]/60',
+                                  }
+                                : days >= 3
+                                  ? {
+                                      label: `Perlu Disapa (${days} hr)`,
+                                      cls: 'bg-[#1F2A44]/10 text-[#1F2A44] dark:bg-[#C6A75E]/15 dark:text-[#e7d195] border-[#C6A75E]/40',
+                                    }
+                                  : {
+                                      label: days === 0 ? 'Aktif (Hari ini)' : `Aktif (${days} hr lalu)`,
+                                      cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+                                    };
+
+                          return (
+                            <tr
+                              key={c.id}
+                              className="bg-white/60 dark:bg-[#121826]/70 hover:bg-[#E8DCC8]/30 dark:hover:bg-[#121826] transition"
+                            >
+                              <td className="py-3.5 px-4 font-bold">
+                                {c.name || <span className="opacity-60 italic">Tanpa Nama</span>}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-semibold text-[#1F2A44] dark:text-[#e7d195]">
+                                    +{c.whatsapp_number}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(`+${c.whatsapp_number}`);
+                                      setCopiedPhoneId(c.id);
+                                      setTimeout(() => setCopiedPhoneId(null), 1800);
+                                    }}
+                                    title="Salin nomor WhatsApp"
+                                    className="p-1 rounded-lg border border-[#C6A75E]/30 hover:bg-[#C6A75E]/15 transition"
+                                  >
+                                    {copiedPhoneId === c.id ? (
+                                      <Check className="w-3.5 h-3.5 text-[#C6A75E]" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5 opacity-70" />
+                                    )}
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <span className="font-bold text-[#C6A75E]">{c.current_stamps}</span>
+                                <span className="opacity-65"> / total {c.total_stamps_earned ?? c.current_stamps}</span>
+                              </td>
+                              <td className="py-3.5 px-4 opacity-80">
+                                {c.last_visit_at
+                                  ? new Date(c.last_visit_at).toLocaleDateString('id-ID', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })
+                                  : '-'}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${tierBadge.cls}`}
+                                >
+                                  {tierBadge.label}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 text-right">
+                                <a
+                                  href={c.waUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs transition ${
+                                    needsGreeting
+                                      ? 'gold-shimmer text-[#121826] shadow-sm'
+                                      : 'bg-[#1F2A44] dark:bg-[#1F2A44] text-[#E8DCC8] border border-[#C6A75E]/35 hover:border-[#C6A75E]'
+                                  }`}
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  {needsGreeting ? 'Sapa WA' : 'Chat WA'}
+                                </a>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {tab === 'customize' && (
             <div className="grid lg:grid-cols-12 gap-6 items-start">
