@@ -541,7 +541,7 @@ export default function OwnerDashboardPage() {
         <div className="mb-4 p-3 rounded-2xl gold-shimmer text-[#121826] text-xs font-bold">{toast}</div>
       )}
 
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="flex overflow-x-auto sm:flex-wrap gap-2 mb-6 pb-1">
         {[
           { id: 'analytics', label: 'Analitik', icon: BarChart3 },
           { id: 'retention', label: 'Perlu Disapa', icon: Users },
@@ -556,7 +556,7 @@ export default function OwnerDashboardPage() {
             <button
               key={item.id}
               onClick={() => setTab(item.id as any)}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-1.5 border transition ${
+              className={`shrink-0 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-1.5 border transition ${
                 tab === item.id
                   ? 'gold-shimmer text-[#121826] border-[#C6A75E]'
                   : 'bg-white/60 dark:bg-[#1F2A44] border-[#C6A75E]/25'

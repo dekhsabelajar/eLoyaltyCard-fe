@@ -121,7 +121,7 @@ export default function HomePage() {
       </section>
 
       {/* 3 Portal Cards */}
-      <section className="grid md:grid-cols-3 gap-6 mb-10">
+      <section className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
         <Link
           href={`/c/${slug || 'kopi-senja'}`}
           className="group rounded-3xl p-6 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 hover:border-[#C6A75E] hover:-translate-y-1 transition-all shadow-sm hover:shadow-xl flex flex-col justify-between"

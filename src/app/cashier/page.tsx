@@ -457,8 +457,8 @@ export default function CashierPwaPage() {
   }
 
   return (
-    <div className="min-h-screen pb-24 max-w-md mx-auto px-4 pt-5">
-      <header className="flex items-center justify-between mb-5">
+    <div className="min-h-screen pb-24 md:pb-10 max-w-md md:max-w-3xl lg:max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <p className="text-xs text-[#C6A75E] font-semibold">
             {cashierInfo?.businessName} • {cashierInfo?.branchName}
@@ -466,6 +466,30 @@ export default function CashierPwaPage() {
           <h1 className="font-bold text-lg">Kasir: {cashierInfo?.cashierName}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-1.5 bg-white/70 dark:bg-[#1F2A44] p-1 rounded-2xl border border-[#C6A75E]/25">
+            {[
+              { id: 'scan', label: 'Scan QR', icon: QrCode },
+              { id: 'redeem', label: 'Tukar Hadiah', icon: Gift },
+              { id: 'table-qr', label: 'QR Meja', icon: Store },
+              { id: 'history', label: 'Riwayat', icon: History },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setScanning(false);
+                    setTab(item.id as any);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                    tab === item.id ? 'gold-shimmer text-[#121826]' : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" /> {item.label}
+                </button>
+              );
+            })}
+          </div>
           <button
             onClick={toggleTheme}
             className="p-2 rounded-xl border border-[#C6A75E]/30 text-xs"
@@ -532,23 +556,8 @@ export default function CashierPwaPage() {
       ) : (
         <>
           {tab === 'scan' && (
-            <div className="space-y-4">
-              <div className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
-                <label className="block text-xs font-semibold mb-1.5">Menu / Layanan (Auto-Stamp)</label>
-                <select
-                  value={selectedMenuId}
-                  onChange={(e) => setSelectedMenuId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-                >
-                  {menus.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} {m.is_default ? '(Default)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 text-center space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              <div className="md:col-span-7 rounded-3xl p-5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 text-center space-y-3 shadow-sm">
                 {scanning ? (
                   <QrCameraScanner
                     elementId="qr-reader"
@@ -564,7 +573,7 @@ export default function CashierPwaPage() {
                         setFeedback(null);
                         setScanning(true);
                       }}
-                      className="py-4 rounded-2xl gold-shimmer text-[#121826] font-bold flex flex-col items-center gap-1.5 shadow-lg disabled:opacity-60"
+                      className="py-5 sm:py-6 rounded-2xl gold-shimmer text-[#121826] font-bold flex flex-col items-center gap-1.5 shadow-lg disabled:opacity-60"
                     >
                       {stamping ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
                       <span className="text-xs">{stamping ? 'Memproses...' : 'Scan QR Live'}</span>
@@ -572,7 +581,7 @@ export default function CashierPwaPage() {
                     <button
                       disabled={stamping}
                       onClick={() => fileInputRef.current?.click()}
-                      className="py-4 rounded-2xl bg-[#1F2A44] dark:bg-[#121826] text-[#E8DCC8] font-bold flex flex-col items-center gap-1.5 border border-[#C6A75E]/40 disabled:opacity-60"
+                      className="py-5 sm:py-6 rounded-2xl bg-[#1F2A44] dark:bg-[#121826] text-[#E8DCC8] font-bold flex flex-col items-center gap-1.5 border border-[#C6A75E]/40 disabled:opacity-60"
                     >
                       <ImagePlus className="w-6 h-6 text-[#C6A75E]" />
                       <span className="text-xs">Foto / Upload QR</span>
@@ -582,136 +591,167 @@ export default function CashierPwaPage() {
                 )}
               </div>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (manualWa) submitStamp({ whatsapp_number: manualWa });
-                }}
-                className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-2.5"
-              >
-                <label className="text-xs font-semibold flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#C6A75E]" /> Fallback Input Nomor WhatsApp
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="tel"
-                    value={manualWa}
-                    onChange={(e) => setManualWa(e.target.value)}
-                    placeholder="081234567890"
-                    className="flex-1 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={stamping || !manualWa.trim()}
-                    className="px-4 py-2.5 rounded-2xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-60 flex items-center gap-1.5"
+              <div className="md:col-span-5 space-y-4">
+                <div className="rounded-3xl p-4 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 shadow-sm">
+                  <label className="block text-xs font-semibold mb-1.5">Menu / Layanan (Auto-Stamp)</label>
+                  <select
+                    value={selectedMenuId}
+                    onChange={(e) => setSelectedMenuId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
                   >
-                    {stamping && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    {stamping ? 'Menyimpan...' : '+1 Stamp'}
-                  </button>
+                    {menus.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} {m.is_default ? '(Default)' : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              </form>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (manualWa) submitStamp({ whatsapp_number: manualWa });
+                  }}
+                  className="rounded-3xl p-4 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-2.5 shadow-sm"
+                >
+                  <label className="text-xs font-semibold flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-[#C6A75E]" /> Fallback Input Nomor WhatsApp
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="tel"
+                      value={manualWa}
+                      onChange={(e) => setManualWa(e.target.value)}
+                      placeholder="081234567890"
+                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={stamping || !manualWa.trim()}
+                      className="px-4 py-2.5 rounded-2xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-60 flex items-center gap-1.5 shrink-0"
+                    >
+                      {stamping && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {stamping ? 'Menyimpan...' : '+1 Stamp'}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
           )}
 
           {tab === 'redeem' && (
-            <div className="space-y-4">
-              <div className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3 text-center">
-                {scanning ? (
-                  <QrCameraScanner
-                    elementId="qr-reader-redeem"
-                    onDecoded={handleDecodedRedeem}
-                    onClose={() => setScanning(false)}
-                    onError={(msg) => setFeedback({ type: 'error', text: msg })}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFeedback(null);
-                      setScanning(true);
-                    }}
-                    className="w-full py-3 rounded-2xl gold-shimmer text-[#121826] font-bold text-xs flex items-center justify-center gap-2 shadow"
-                  >
-                    <Camera className="w-4 h-4" /> Scan QR Pelanggan untuk Tukar Hadiah
-                  </button>
-                )}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              <div className="md:col-span-5 space-y-4">
+                <div className="rounded-3xl p-4 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3 text-center shadow-sm">
+                  {scanning ? (
+                    <QrCameraScanner
+                      elementId="qr-reader-redeem"
+                      onDecoded={handleDecodedRedeem}
+                      onClose={() => setScanning(false)}
+                      onError={(msg) => setFeedback({ type: 'error', text: msg })}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeedback(null);
+                        setScanning(true);
+                      }}
+                      className="w-full py-3 rounded-2xl gold-shimmer text-[#121826] font-bold text-xs flex items-center justify-center gap-2 shadow"
+                    >
+                      <Camera className="w-4 h-4" /> Scan QR Pelanggan untuk Tukar Hadiah
+                    </button>
+                  )}
+                </div>
+
+                <form
+                  onSubmit={handleLookupRedeem}
+                  className="rounded-3xl p-4 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-2.5 shadow-sm"
+                >
+                  <label className="block text-xs font-semibold">Atau Cari Pelanggan (Nomor WA)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="tel"
+                      value={redeemWa}
+                      onChange={(e) => setRedeemWa(e.target.value)}
+                      placeholder="081234567890"
+                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      disabled={lookupLoading}
+                      className="px-4 py-2.5 rounded-2xl bg-[#1F2A44] dark:bg-[#121826] border border-[#C6A75E]/40 text-[#C6A75E] font-bold text-xs disabled:opacity-60 flex items-center gap-1.5"
+                    >
+                      {lookupLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      {lookupLoading ? 'Mencari...' : 'Cek'}
+                    </button>
+                  </div>
+                </form>
               </div>
 
-              <form
-                onSubmit={handleLookupRedeem}
-                className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-2.5"
-              >
-                <label className="block text-xs font-semibold">Atau Cari Pelanggan (Nomor WA)</label>
-                <div className="flex gap-2">
-                  <input
-                    type="tel"
-                    value={redeemWa}
-                    onChange={(e) => setRedeemWa(e.target.value)}
-                    placeholder="081234567890"
-                    className="flex-1 px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={lookupLoading}
-                    className="px-4 py-2.5 rounded-2xl bg-[#1F2A44] dark:bg-[#121826] border border-[#C6A75E]/40 text-[#C6A75E] font-bold text-xs disabled:opacity-60 flex items-center gap-1.5"
-                  >
-                    {lookupLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    {lookupLoading ? 'Mencari...' : 'Cek'}
-                  </button>
-                </div>
-              </form>
-
-              {lookupLoading && (
-                <div className="rounded-3xl p-4 bg-[#E8DCC8]/40 dark:bg-[#1F2A44] animate-pulse space-y-2">
-                  <div className="h-4 w-32 bg-white/40 dark:bg-[#121826] rounded" />
-                  <div className="h-14 bg-white/40 dark:bg-[#121826] rounded-2xl" />
-                </div>
-              )}
-
-              {!lookupLoading && redeemCustomer && (
-                <div className="rounded-3xl p-4 bg-[#E8DCC8]/70 dark:bg-[#1F2A44] border border-[#C6A75E]/30">
-                  <p className="text-xs opacity-70">
-                    Pelanggan: {redeemCustomer.name ? `${redeemCustomer.name} (` : ''}+
-                    {redeemCustomer.whatsapp_number}
-                    {redeemCustomer.name ? ')' : ''}
-                  </p>
-                  <p className="text-xl font-bold text-[#C6A75E] mb-3">Saldo Stamp: {redeemCustomer.current_stamps}</p>
-                  <div className="space-y-2">
-                    {rewards.map((r) => {
-                      const eligible = redeemCustomer.current_stamps >= r.stamps_required;
-                      const isRedeeming = redeemingId === r.id;
-                      return (
-                        <div
-                          key={r.id}
-                          className="p-3 rounded-2xl bg-white/80 dark:bg-[#121826] flex items-center justify-between gap-2"
-                        >
-                          <div>
-                            <p className="font-bold text-sm">{r.title}</p>
-                            <p className="text-xs opacity-70">{r.stamps_required} Stamp</p>
-                          </div>
-                          <button
-                            disabled={!eligible || isRedeeming}
-                            onClick={() => handleRedeem(r.id)}
-                            className="px-3.5 py-2 rounded-xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-30 flex items-center gap-1"
-                          >
-                            {isRedeeming ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            )}
-                            {isRedeeming ? 'Memproses...' : 'Tukar'}
-                          </button>
-                        </div>
-                      );
-                    })}
+              <div className="md:col-span-7">
+                {lookupLoading && (
+                  <div className="rounded-3xl p-4 bg-[#E8DCC8]/40 dark:bg-[#1F2A44] animate-pulse space-y-2">
+                    <div className="h-4 w-32 bg-white/40 dark:bg-[#121826] rounded" />
+                    <div className="h-14 bg-white/40 dark:bg-[#121826] rounded-2xl" />
                   </div>
-                </div>
-              )}
+                )}
+
+                {!lookupLoading && !redeemCustomer && (
+                  <div className="hidden md:flex flex-col items-center justify-center rounded-3xl p-10 bg-white/50 dark:bg-[#1F2A44]/60 border border-dashed border-[#C6A75E]/35 text-center">
+                    <Gift className="w-8 h-8 text-[#C6A75E] mb-2 opacity-80" />
+                    <p className="font-bold text-sm">Siap Memproses Penukaran Hadiah</p>
+                    <p className="text-xs opacity-70 mt-1">
+                      Scan QR pelanggan atau masukkan nomor WA di sebelah kiri untuk melihat saldo stamp.
+                    </p>
+                  </div>
+                )}
+
+                {!lookupLoading && redeemCustomer && (
+                  <div className="rounded-3xl p-5 bg-[#E8DCC8]/70 dark:bg-[#1F2A44] border border-[#C6A75E]/30">
+                    <p className="text-xs opacity-70">
+                      Pelanggan: {redeemCustomer.name ? `${redeemCustomer.name} (` : ''}+
+                      {redeemCustomer.whatsapp_number}
+                      {redeemCustomer.name ? ')' : ''}
+                    </p>
+                    <p className="text-xl font-bold text-[#C6A75E] mb-3">Saldo Stamp: {redeemCustomer.current_stamps}</p>
+                    <div className="space-y-2">
+                      {rewards.map((r) => {
+                        const eligible = redeemCustomer.current_stamps >= r.stamps_required;
+                        const isRedeeming = redeemingId === r.id;
+                        return (
+                          <div
+                            key={r.id}
+                            className="p-3 rounded-2xl bg-white/80 dark:bg-[#121826] flex items-center justify-between gap-2"
+                          >
+                            <div>
+                              <p className="font-bold text-sm">{r.title}</p>
+                              <p className="text-xs opacity-70">{r.stamps_required} Stamp</p>
+                            </div>
+                            <button
+                              disabled={!eligible || isRedeeming}
+                              onClick={() => handleRedeem(r.id)}
+                              className="px-3.5 py-2 rounded-xl gold-shimmer text-[#121826] font-bold text-xs disabled:opacity-30 flex items-center gap-1"
+                            >
+                              {isRedeeming ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              {isRedeeming ? 'Memproses...' : 'Tukar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
           {tab === 'table-qr' && (
-            <div className="rounded-3xl p-6 bg-white/85 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-xl text-center space-y-4">
+            <div className="max-w-md mx-auto rounded-3xl p-6 bg-white/85 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-xl text-center space-y-4">
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-semibold">QR Meja Pelanggan</p>
                 <h2 className="text-lg font-bold mt-1">{cashierInfo?.businessName}</h2>
@@ -737,14 +777,14 @@ export default function CashierPwaPage() {
           )}
 
           {tab === 'history' && (
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {transactions.length === 0 ? (
-                <p className="text-sm opacity-70 text-center py-8">Belum ada riwayat transaksi.</p>
+                <p className="md:col-span-2 text-sm opacity-70 text-center py-8">Belum ada riwayat transaksi.</p>
               ) : (
                 transactions.map((tx) => (
                   <div
                     key={tx.id}
-                    className={`rounded-2xl p-3.5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/20 flex items-center justify-between gap-2 ${
+                    className={`rounded-2xl p-3.5 bg-white/75 dark:bg-[#1F2A44] border border-[#C6A75E]/20 flex items-center justify-between gap-2 ${
                       tx.is_undone ? 'opacity-50 line-through' : ''
                     }`}
                   >
@@ -781,7 +821,7 @@ export default function CashierPwaPage() {
         </>
       )}
 
-      <nav className="fixed bottom-3 left-3 right-3 max-w-md mx-auto bg-white/95 dark:bg-[#1F2A44]/95 backdrop-blur-md border border-[#C6A75E]/30 rounded-2xl shadow-xl px-4 py-2.5 flex justify-around">
+      <nav className="md:hidden fixed bottom-3 left-3 right-3 max-w-md mx-auto bg-white/95 dark:bg-[#1F2A44]/95 backdrop-blur-md border border-[#C6A75E]/30 rounded-2xl shadow-xl px-4 py-2.5 flex justify-around">
         <button
           onClick={() => {
             setScanning(false);
