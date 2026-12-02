@@ -1,0 +1,17 @@
+{
+  "name": "E-Loyalty Card — Kasir & Pelanggan",
+  "short_name": "E-Loyalty",
+  "description": "Kartu Stamp Loyalitas Digital & PWA Kasir",
+  "start_url": "/cashier",
+  "display": "standalone",
+  "background_color": "#121826",
+  "theme_color": "#1F2A44",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

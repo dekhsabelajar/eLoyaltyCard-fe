@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-page: #F7F4EF;
+  --bg-card: #E8DCC8;
+  --text-primary: #1F2A44;
+  --accent-gold: #C6A75E;
+}
+
+.dark {
+  --bg-page: #121826;
+  --bg-card: #1F2A44;
+  --text-primary: #E8DCC8;
+  --accent-gold: #C6A75E;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.luxury-gradient {
+  background: linear-gradient(135deg, #1F2A44 0%, #121826 60%, #2a3759 100%);
+}
+
+.gold-shimmer {
+  background: linear-gradient(110deg, #C6A75E 0%, #e7d195 45%, #C6A75E 100%);
+}
