@@ -9,6 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { LuxuryCard } from '@/components/LuxuryCard';
 import { useTheme } from '@/components/Providers';
 import { apiFetch } from '@/lib/api';
+import { buildCustomerQrValue } from '@/lib/qr';
 import { supabaseBrowser } from '@/lib/supabase';
 
 interface BusinessInfo {
@@ -299,10 +300,12 @@ export default function CustomerCardPage() {
                 </p>
                 <div className="inline-block p-4 rounded-2xl bg-white shadow-inner">
                   <QRCodeSVG
-                    value={JSON.stringify({ customer_id: customer.id, slug })}
-                    size={176}
-                    fgColor="#1F2A44"
-                    level="M"
+                    value={buildCustomerQrValue(customer)}
+                    size={212}
+                    fgColor="#000000"
+                    bgColor="#FFFFFF"
+                    level="L"
+                    marginSize={4}
                   />
                 </div>
                 <p className="text-xs opacity-70 mt-3">+{customer.whatsapp_number}</p>

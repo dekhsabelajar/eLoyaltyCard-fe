@@ -1,6 +1,6 @@
 'use client';
 
-import { Html5Qrcode } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import {
   ArrowLeft,
   Camera,
@@ -18,7 +18,6 @@ import {
   Phone,
   QrCode,
   RotateCcw,
-  StopCircle,
   Store,
   Sun,
 } from 'lucide-react';
@@ -26,7 +25,9 @@ import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from '@/components/Providers';
+import { QrCameraScanner } from '@/components/QrCameraScanner';
 import { apiFetch } from '@/lib/api';
+import { parseCustomerQr } from '@/lib/qr';
 
 interface Branch {
   id: string;
@@ -96,7 +97,6 @@ export default function CashierPwaPage() {
   // Operational states
   const [tab, setTab] = useState<'scan' | 'redeem' | 'table-qr' | 'history'>('scan');
   const [scanning, setScanning] = useState(false);
-  const [scanTarget, setScanTarget] = useState<'stamp' | 'redeem'>('stamp');
   const [manualWa, setManualWa] = useState('');
   const [stamping, setStamping] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
@@ -110,7 +110,6 @@ export default function CashierPwaPage() {
   const [redeemWa, setRedeemWa] = useState('');
   const [origin, setOrigin] = useState('');
 
-  const scannerRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -203,16 +202,6 @@ export default function CashierPwaPage() {
     }
   };
 
-  const parseQrPayload = (decodedText: string): { customer_id?: string } => {
-    try {
-      const parsed = JSON.parse(decodedText);
-      if (parsed.customer_id) return { customer_id: parsed.customer_id };
-    } catch {
-      // plain uuid
-    }
-    return { customer_id: decodedText.trim() };
-  };
-
   const submitStamp = useCallback(
     async (payload: { customer_id?: string; whatsapp_number?: string }) => {
       if (!token) return;
@@ -243,69 +232,57 @@ export default function CashierPwaPage() {
     [token, selectedMenuId, loadContext]
   );
 
-  const stopScanner = async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current.clear();
-      } catch {
-        // ignore
+  const handleDecodedStamp = useCallback(
+    async (decodedText: string) => {
+      const parsed = parseCustomerQr(decodedText);
+      if (parsed.error) {
+        setFeedback({ type: 'error', text: parsed.error });
+        return;
       }
-      scannerRef.current = null;
-    }
-    setScanning(false);
-  };
+      await submitStamp({
+        customer_id: parsed.customer_id,
+        whatsapp_number: parsed.whatsapp_number,
+      });
+    },
+    [submitStamp]
+  );
 
-  const startScanner = async (mode: 'stamp' | 'redeem') => {
-    setFeedback(null);
-    setScanTarget(mode);
-    setScanning(true);
-    setTimeout(async () => {
-      try {
-        const readerId = mode === 'redeem' ? 'qr-reader-redeem' : 'qr-reader';
-        const qr = new Html5Qrcode(readerId);
-        scannerRef.current = qr;
-        await qr.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 240, height: 240 } },
-          async (decodedText) => {
-            await stopScanner();
-            const parsed = parseQrPayload(decodedText);
-            if (mode === 'redeem' && parsed.customer_id && token) {
-              setLookupLoading(true);
-              try {
-                const res = await apiFetch<{ customer: Customer }>(
-                  `/cashier/customer-lookup?customer_id=${parsed.customer_id}`,
-                  { token }
-                );
-                setRedeemCustomer(res.customer);
-              } catch (err: any) {
-                setFeedback({ type: 'error', text: err.message });
-              } finally {
-                setLookupLoading(false);
-              }
-            } else {
-              await submitStamp(parsed);
-            }
-          },
-          () => {}
-        );
-      } catch (err: any) {
-        setScanning(false);
-        setFeedback({ type: 'error', text: `Kamera tidak dapat diakses: ${err?.message || err}` });
+  const handleDecodedRedeem = useCallback(
+    async (decodedText: string) => {
+      if (!token) return;
+      const parsed = parseCustomerQr(decodedText);
+      if (parsed.error) {
+        setFeedback({ type: 'error', text: parsed.error });
+        return;
       }
-    }, 100);
-  };
+      const query = parsed.customer_id
+        ? `customer_id=${encodeURIComponent(parsed.customer_id)}`
+        : `whatsapp_number=${encodeURIComponent(parsed.whatsapp_number!)}`;
+      setFeedback(null);
+      setLookupLoading(true);
+      try {
+        const res = await apiFetch<{ customer: Customer }>(`/cashier/customer-lookup?${query}`, { token });
+        setRedeemCustomer(res.customer);
+      } catch (err: any) {
+        setFeedback({ type: 'error', text: err.message });
+      } finally {
+        setLookupLoading(false);
+      }
+    },
+    [token]
+  );
 
   const handlePhotoQr = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setStamping(true);
     try {
-      const qr = new Html5Qrcode('qr-file-temp');
-      const decodedText = await qr.scanFile(file, true);
-      const parsed = parseQrPayload(decodedText);
-      await submitStamp(parsed);
+      const qr = new Html5Qrcode('qr-file-temp', {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        verbose: false,
+      });
+      const decodedText = await qr.scanFile(file, false);
+      await handleDecodedStamp(decodedText);
     } catch {
       setFeedback({ type: 'error', text: 'QR tidak terbaca dari foto. Gunakan input nomor WA.' });
     } finally {
@@ -502,7 +479,7 @@ export default function CashierPwaPage() {
           </button>
           <button
             onClick={() => {
-              stopScanner();
+              setScanning(false);
               localStorage.removeItem('eloyalty_cashier_token');
               localStorage.removeItem('eloyalty_cashier_info');
               setPin('');
@@ -576,21 +553,21 @@ export default function CashierPwaPage() {
               </div>
 
               <div className="rounded-3xl p-5 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 text-center space-y-3">
-                {scanning && scanTarget === 'stamp' ? (
-                  <>
-                    <div id="qr-reader" className="w-full rounded-2xl overflow-hidden" />
-                    <button
-                      onClick={stopScanner}
-                      className="w-full py-3 rounded-2xl bg-red-500 text-white font-bold flex items-center justify-center gap-2"
-                    >
-                      <StopCircle className="w-5 h-5" /> Tutup Kamera
-                    </button>
-                  </>
+                {scanning ? (
+                  <QrCameraScanner
+                    elementId="qr-reader"
+                    onDecoded={handleDecodedStamp}
+                    onClose={() => setScanning(false)}
+                    onError={(msg) => setFeedback({ type: 'error', text: msg })}
+                  />
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       disabled={stamping}
-                      onClick={() => startScanner('stamp')}
+                      onClick={() => {
+                        setFeedback(null);
+                        setScanning(true);
+                      }}
                       className="py-4 rounded-2xl gold-shimmer text-[#121826] font-bold flex flex-col items-center gap-1.5 shadow-lg disabled:opacity-60"
                     >
                       {stamping ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
@@ -643,21 +620,21 @@ export default function CashierPwaPage() {
 
           {tab === 'redeem' && (
             <div className="space-y-4">
-              <div className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3">
-                {scanning && scanTarget === 'redeem' ? (
-                  <>
-                    <div id="qr-reader-redeem" className="w-full rounded-2xl overflow-hidden" />
-                    <button
-                      onClick={stopScanner}
-                      className="w-full py-2.5 rounded-2xl bg-red-500 text-white font-bold text-xs flex items-center justify-center gap-1.5"
-                    >
-                      <StopCircle className="w-4 h-4" /> Tutup Kamera
-                    </button>
-                  </>
+              <div className="rounded-3xl p-4 bg-white/70 dark:bg-[#1F2A44] border border-[#C6A75E]/25 space-y-3 text-center">
+                {scanning ? (
+                  <QrCameraScanner
+                    elementId="qr-reader-redeem"
+                    onDecoded={handleDecodedRedeem}
+                    onClose={() => setScanning(false)}
+                    onError={(msg) => setFeedback({ type: 'error', text: msg })}
+                  />
                 ) : (
                   <button
                     type="button"
-                    onClick={() => startScanner('redeem')}
+                    onClick={() => {
+                      setFeedback(null);
+                      setScanning(true);
+                    }}
                     className="w-full py-3 rounded-2xl gold-shimmer text-[#121826] font-bold text-xs flex items-center justify-center gap-2 shadow"
                   >
                     <Camera className="w-4 h-4" /> Scan QR Pelanggan untuk Tukar Hadiah
@@ -812,7 +789,7 @@ export default function CashierPwaPage() {
       <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 dark:bg-[#1F2A44]/95 backdrop-blur-md border-t border-[#C6A75E]/25 px-4 py-2.5 flex justify-around">
         <button
           onClick={() => {
-            stopScanner();
+            setScanning(false);
             setTab('scan');
           }}
           className={`flex flex-col items-center gap-1 text-[11px] font-semibold ${
@@ -823,7 +800,7 @@ export default function CashierPwaPage() {
         </button>
         <button
           onClick={() => {
-            stopScanner();
+            setScanning(false);
             setTab('redeem');
           }}
           className={`flex flex-col items-center gap-1 text-[11px] font-semibold ${
@@ -834,7 +811,7 @@ export default function CashierPwaPage() {
         </button>
         <button
           onClick={() => {
-            stopScanner();
+            setScanning(false);
             setTab('table-qr');
           }}
           className={`flex flex-col items-center gap-1 text-[11px] font-semibold ${
@@ -845,7 +822,7 @@ export default function CashierPwaPage() {
         </button>
         <button
           onClick={() => {
-            stopScanner();
+            setScanning(false);
             setTab('history');
           }}
           className={`flex flex-col items-center gap-1 text-[11px] font-semibold ${
