@@ -1,6 +1,5 @@
 'use client';
 
-import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import {
   ArrowLeft,
   Camera,
@@ -22,12 +21,13 @@ import {
   Sun,
 } from 'lucide-react';
 import Link from 'next/link';
-import { QRCodeSVG } from 'qrcode.react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CrispQrCode } from '@/components/CrispQrCode';
 import { useTheme } from '@/components/Providers';
 import { QrCameraScanner } from '@/components/QrCameraScanner';
 import { apiFetch } from '@/lib/api';
 import { parseCustomerQr } from '@/lib/qr';
+import { decodeQrFromImageFile } from '@/lib/qrDecodeImage';
 
 interface Branch {
   id: string;
@@ -277,11 +277,7 @@ export default function CashierPwaPage() {
     if (!file) return;
     setStamping(true);
     try {
-      const qr = new Html5Qrcode('qr-file-temp', {
-        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
-        verbose: false,
-      });
-      const decodedText = await qr.scanFile(file, false);
+      const decodedText = await decodeQrFromImageFile(file);
       await handleDecodedStamp(decodedText);
     } catch {
       setFeedback({ type: 'error', text: 'QR tidak terbaca dari foto. Gunakan input nomor WA.' });
@@ -584,7 +580,6 @@ export default function CashierPwaPage() {
                     <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoQr} />
                   </div>
                 )}
-                <div id="qr-file-temp" className="hidden" />
               </div>
 
               <form
@@ -724,8 +719,8 @@ export default function CashierPwaPage() {
                   Minta pelanggan scan QR ini dengan kamera HP untuk langsung membuka kartu stamp toko ini.
                 </p>
               </div>
-              <div className="inline-block p-5 rounded-3xl bg-white shadow-inner border border-[#C6A75E]/30">
-                <QRCodeSVG value={customerPortalUrl} size={210} fgColor="#1F2A44" level="M" />
+              <div className="flex justify-center">
+                <CrispQrCode value={customerPortalUrl} size={208} />
               </div>
               <div className="p-3 rounded-2xl bg-[#E8DCC8]/50 dark:bg-[#121826] text-xs font-mono break-all">
                 {customerPortalUrl}
@@ -786,7 +781,7 @@ export default function CashierPwaPage() {
         </>
       )}
 
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 dark:bg-[#1F2A44]/95 backdrop-blur-md border-t border-[#C6A75E]/25 px-4 py-2.5 flex justify-around">
+      <nav className="fixed bottom-3 left-3 right-3 max-w-md mx-auto bg-white/95 dark:bg-[#1F2A44]/95 backdrop-blur-md border border-[#C6A75E]/30 rounded-2xl shadow-xl px-4 py-2.5 flex justify-around">
         <button
           onClick={() => {
             setScanning(false);

@@ -5,3 +5,10 @@ out/
 *.log
 next-env.d.ts
 tsconfig.tsbuildinfo
+.agents/
+.agent/
+_agents/
+_agent/
+skills/
+*.md
+!/README.md

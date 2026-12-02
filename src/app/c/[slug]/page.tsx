@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, CheckCircle2, Gift, History, Loader2, Moon, QrCode, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import React, { useEffect, useState } from 'react';
+import { CrispQrCode } from '@/components/CrispQrCode';
 import { LuxuryCard } from '@/components/LuxuryCard';
 import { useTheme } from '@/components/Providers';
 import { apiFetch } from '@/lib/api';
@@ -281,7 +281,7 @@ export default function CustomerCardPage() {
       ) : (
         <>
           {tab === 'card' && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <LuxuryCard
                 businessName={business.name}
                 logoUrl={business.logo_url}
@@ -294,30 +294,64 @@ export default function CustomerCardPage() {
                 accentColor={business.card_config?.accentColor || '#C6A75E'}
               />
 
-              <div className="rounded-3xl p-6 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-lg text-center">
-                <p className="text-xs uppercase tracking-widest text-[#C6A75E] font-semibold mb-3">
-                  Tunjukkan QR ke Kasir
-                </p>
-                <div className="inline-block p-4 rounded-2xl bg-white shadow-inner">
-                  <QRCodeSVG
-                    value={buildCustomerQrValue(customer)}
-                    size={212}
-                    fgColor="#000000"
-                    bgColor="#FFFFFF"
-                    level="L"
-                    marginSize={4}
-                  />
+              {rewards.length > 0 && (() => {
+                const nextReward =
+                  rewards.find((r) => customer.current_stamps < r.stamps_required) ||
+                  rewards[rewards.length - 1];
+                const readyToClaim = customer.current_stamps >= nextReward.stamps_required;
+                const progressPct = Math.min(
+                  100,
+                  Math.round((customer.current_stamps / nextReward.stamps_required) * 100)
+                );
+                return (
+                  <div className="rounded-2xl p-4 bg-white/80 dark:bg-[#1F2A44]/90 border border-[#C6A75E]/30 shadow-sm space-y-2">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-bold flex items-center gap-1.5">
+                        <Gift className="w-4 h-4 text-[#C6A75E]" />
+                        {readyToClaim ? 'Hadiah Siap Diklaim!' : 'Progres Hadiah Berikutnya'}
+                      </span>
+                      <span className="font-semibold text-[#C6A75E]">
+                        {readyToClaim
+                          ? nextReward.title
+                          : `Kurang ${nextReward.stamps_required - customer.current_stamps} stamp`}
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[#E8DCC8]/70 dark:bg-[#121826] overflow-hidden">
+                      <div
+                        className="h-full gold-shimmer rounded-full transition-all duration-500"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] opacity-70 truncate">Target: {nextReward.title} ({nextReward.stamps_required} stamp)</p>
+                  </div>
+                );
+              })()}
+
+              <div className="rounded-3xl bg-white/90 dark:bg-[#1F2A44] border border-[#C6A75E]/35 shadow-xl overflow-hidden text-center">
+                <div className="px-6 pt-5 pb-4 border-b border-dashed border-[#C6A75E]/35">
+                  <p className="text-xs uppercase tracking-[0.2em] text-[#C6A75E] font-bold">
+                    Tunjukkan QR ke Kasir
+                  </p>
+                  <p className="text-[11px] opacity-70 mt-1">
+                    Ketuk QR untuk memperbesar saat di-scan di meja kasir
+                  </p>
                 </div>
-                <p className="text-xs opacity-70 mt-3">+{customer.whatsapp_number}</p>
-                <button
-                  onClick={() => {
-                    localStorage.removeItem(`eloyalty_wa_${slug}`);
-                    setCustomer(null);
-                  }}
-                  className="mt-3 text-xs underline opacity-60 hover:opacity-100"
-                >
-                  Ganti Nomor WhatsApp
-                </button>
+                <div className="p-6 flex flex-col items-center gap-3">
+                  <CrispQrCode
+                    value={buildCustomerQrValue(customer)}
+                    size={208}
+                    caption={`+${customer.whatsapp_number}`}
+                  />
+                  <button
+                    onClick={() => {
+                      localStorage.removeItem(`eloyalty_wa_${slug}`);
+                      setCustomer(null);
+                    }}
+                    className="mt-1 text-xs underline opacity-60 hover:opacity-100"
+                  >
+                    Ganti Nomor WhatsApp
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -399,7 +433,7 @@ export default function CustomerCardPage() {
             </div>
           )}
 
-          <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 dark:bg-[#1F2A44]/95 backdrop-blur-md border-t border-[#C6A75E]/25 px-6 py-2.5 flex justify-around">
+          <nav className="fixed bottom-3 left-3 right-3 max-w-md mx-auto bg-white/95 dark:bg-[#1F2A44]/95 backdrop-blur-md border border-[#C6A75E]/30 rounded-2xl shadow-xl px-6 py-2.5 flex justify-around">
             <button
               onClick={() => setTab('card')}
               className={`flex flex-col items-center gap-1 text-xs font-semibold ${

@@ -18,9 +18,18 @@
 
 body {
   background-color: var(--bg-page);
+  background-image:
+    radial-gradient(at 10% 0%, rgba(198, 167, 94, 0.16) 0px, transparent 48%),
+    radial-gradient(at 92% 12%, rgba(31, 42, 68, 0.08) 0px, transparent 42%);
   color: var(--text-primary);
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.dark body {
+  background-image:
+    radial-gradient(at 15% 0%, rgba(198, 167, 94, 0.14) 0px, transparent 45%),
+    radial-gradient(at 88% 18%, rgba(31, 42, 68, 0.55) 0px, transparent 50%);
 }
 
 .luxury-gradient {
@@ -31,11 +40,12 @@ body {
   background: linear-gradient(110deg, #C6A75E 0%, #e7d195 45%, #C6A75E 100%);
 }
 
-#qr-reader video,
-#qr-reader-redeem video {
-  width: 100% !important;
-  height: auto !important;
-  min-height: 260px;
-  object-fit: cover;
-  border-radius: 1rem;
+.luxury-card-pattern {
+  background-image: radial-gradient(rgba(198, 167, 94, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.qr-crisp {
+  image-rendering: pixelated;
+  color-scheme: light;
 }

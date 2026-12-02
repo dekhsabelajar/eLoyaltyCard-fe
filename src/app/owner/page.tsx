@@ -3,6 +3,7 @@
 import {
   Archive,
   ArrowLeft,
+  Award,
   BarChart3,
   Building2,
   Check,
@@ -24,8 +25,8 @@ import {
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { QRCodeSVG } from 'qrcode.react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { CrispQrCode } from '@/components/CrispQrCode';
 import { LuxuryCard } from '@/components/LuxuryCard';
 import { useTheme } from '@/components/Providers';
 import { API_URL, apiFetch } from '@/lib/api';
@@ -578,17 +579,32 @@ export default function OwnerDashboardPage() {
           {tab === 'analytics' && analytics && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="rounded-3xl p-5 bg-[#E8DCC8]/60 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
-                  <p className="text-xs opacity-70">Total Pelanggan</p>
-                  <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalCustomers}</p>
+                <div className="rounded-3xl p-5 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-sm flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs opacity-70">Total Pelanggan</p>
+                    <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalCustomers}</p>
+                  </div>
+                  <div className="w-11 h-11 rounded-2xl bg-[#C6A75E]/15 border border-[#C6A75E]/30 flex items-center justify-center">
+                    <Users className="w-5 h-5 text-[#C6A75E]" />
+                  </div>
                 </div>
-                <div className="rounded-3xl p-5 bg-[#E8DCC8]/60 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
-                  <p className="text-xs opacity-70">Total Stamp Diberikan</p>
-                  <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalStamps}</p>
+                <div className="rounded-3xl p-5 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-sm flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs opacity-70">Total Stamp Diberikan</p>
+                    <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalStamps}</p>
+                  </div>
+                  <div className="w-11 h-11 rounded-2xl bg-[#C6A75E]/15 border border-[#C6A75E]/30 flex items-center justify-center">
+                    <Award className="w-5 h-5 text-[#C6A75E]" />
+                  </div>
                 </div>
-                <div className="rounded-3xl p-5 bg-[#E8DCC8]/60 dark:bg-[#1F2A44] border border-[#C6A75E]/25">
-                  <p className="text-xs opacity-70">Total Penukaran Hadiah</p>
-                  <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalRedeems}</p>
+                <div className="rounded-3xl p-5 bg-white/80 dark:bg-[#1F2A44] border border-[#C6A75E]/30 shadow-sm flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs opacity-70">Total Penukaran Hadiah</p>
+                    <p className="text-3xl font-bold text-[#C6A75E] mt-1">{analytics.totalRedeems}</p>
+                  </div>
+                  <div className="w-11 h-11 rounded-2xl bg-[#C6A75E]/15 border border-[#C6A75E]/30 flex items-center justify-center">
+                    <Gift className="w-5 h-5 text-[#C6A75E]" />
+                  </div>
                 </div>
               </div>
 
@@ -1119,8 +1135,8 @@ export default function OwnerDashboardPage() {
                   Cetak atau tampilkan QR ini di meja kasir agar pelanggan dapat scan dan langsung membuka kartu loyalty toko Anda.
                 </p>
               </div>
-              <div className="inline-block p-5 rounded-3xl bg-white shadow-inner border border-[#C6A75E]/30">
-                <QRCodeSVG value={customerPortalUrl} size={220} fgColor="#1F2A44" level="M" />
+              <div className="flex justify-center">
+                <CrispQrCode value={customerPortalUrl} size={216} />
               </div>
               <div className="p-3 rounded-2xl bg-[#E8DCC8]/50 dark:bg-[#121826] text-xs font-mono break-all">
                 {customerPortalUrl}
