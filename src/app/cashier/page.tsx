@@ -764,7 +764,12 @@ export default function CashierPwaPage() {
                 </p>
               </div>
               <div className="flex justify-center">
-                <CrispQrCode value={customerPortalUrl} size={208} />
+                <CrispQrCode
+                  value={customerPortalUrl}
+                  size={208}
+                  downloadFileName={`qr-meja-${cashierInfo?.businessSlug || 'toko'}.png`}
+                  downloadTitle={cashierInfo?.businessName || 'E-Loyalty Card'}
+                />
               </div>
               <div className="p-3 rounded-2xl bg-[#E8DCC8]/50 dark:bg-[#121826] text-xs font-mono break-all">
                 {customerPortalUrl}

@@ -19,6 +19,7 @@ import {
   MessageCircle,
   Moon,
   Palette,
+  Pencil,
   Plus,
   QrCode,
   Save,
@@ -28,6 +29,7 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -152,6 +154,10 @@ export default function OwnerDashboardPage() {
   // Form states
   const [newRewardTitle, setNewRewardTitle] = useState('');
   const [newRewardStamps, setNewRewardStamps] = useState(5);
+  const [editingRewardId, setEditingRewardId] = useState<string | null>(null);
+  const [editRewardTitle, setEditRewardTitle] = useState('');
+  const [editRewardStamps, setEditRewardStamps] = useState(5);
+  const [savingReward, setSavingReward] = useState(false);
   const [newMenuName, setNewMenuName] = useState('');
   const [newBranchName, setNewBranchName] = useState('');
   const [newCashierName, setNewCashierName] = useState('');
@@ -1151,23 +1157,6 @@ export default function OwnerDashboardPage() {
                       className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Batas Disapa (hari)</label>
-                    <input
-                      type="number"
-                      min={7}
-                      max={180}
-                      value={business.card_config.inactiveDaysThreshold || 30}
-                      onChange={(e) => {
-                        setBusiness({
-                          ...business,
-                          card_config: { ...business.card_config, inactiveDaysThreshold: Number(e.target.value) },
-                        });
-                        setHasUnsavedCardChanges(true);
-                      }}
-                      className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-[#121826] border border-[#C6A75E]/30 text-xs"
-                    />
-                  </div>
                 </div>
 
                 <div>
@@ -1392,31 +1381,112 @@ export default function OwnerDashboardPage() {
                   </button>
                 </form>
                 <div className="space-y-2">
-                  {rewards.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3 rounded-xl bg-[#E8DCC8]/40 dark:bg-[#121826] flex justify-between items-center text-xs"
-                    >
-                      <span>
-                        <b>{r.title}</b> ({r.stamps_required} stamp)
-                      </span>
-                      <button
-                        disabled={deletingId === r.id}
-                        onClick={async () => {
-                          setDeletingId(r.id);
-                          try {
-                            await apiFetch(`/owner/rewards/${r.id}`, { method: 'DELETE', token });
-                            await loadAll(token);
-                          } finally {
-                            setDeletingId(null);
-                          }
-                        }}
-                        className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
+                  {rewards.map((r) => {
+                    const isEditing = editingRewardId === r.id;
+                    return (
+                      <div
+                        key={r.id}
+                        className="p-3 rounded-xl bg-[#E8DCC8]/40 dark:bg-[#121826] flex justify-between items-center gap-2 text-xs"
                       >
-                        {deletingId === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  ))}
+                        {isEditing ? (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              setSavingReward(true);
+                              try {
+                                await apiFetch(`/owner/rewards/${r.id}`, {
+                                  method: 'PATCH',
+                                  token,
+                                  body: JSON.stringify({
+                                    title: editRewardTitle,
+                                    stamps_required: editRewardStamps,
+                                  }),
+                                });
+                                setEditingRewardId(null);
+                                await loadAll(token);
+                                showNotice('Hadiah berhasil diperbarui.', 'success');
+                              } catch (err: any) {
+                                showNotice(err.message || 'Gagal memperbarui hadiah.', 'error');
+                              } finally {
+                                setSavingReward(false);
+                              }
+                            }}
+                            className="flex flex-1 items-center gap-2"
+                          >
+                            <input
+                              required
+                              value={editRewardTitle}
+                              onChange={(e) => setEditRewardTitle(e.target.value)}
+                              placeholder="Nama hadiah"
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#1F2A44] border border-[#C6A75E]/40 text-xs"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              required
+                              value={editRewardStamps}
+                              onChange={(e) => setEditRewardStamps(Number(e.target.value))}
+                              className="w-16 px-2 py-1.5 rounded-lg bg-white dark:bg-[#1F2A44] border border-[#C6A75E]/40 text-xs text-center"
+                            />
+                            <button
+                              type="submit"
+                              disabled={savingReward}
+                              aria-label="Simpan Edit Hadiah"
+                              className="p-1.5 rounded-lg gold-shimmer text-[#121826] font-bold disabled:opacity-60"
+                            >
+                              {savingReward ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingReward}
+                              onClick={() => setEditingRewardId(null)}
+                              aria-label="Batal Edit Hadiah"
+                              className="p-1.5 rounded-lg border border-[#C6A75E]/30 opacity-75 hover:opacity-100"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        ) : (
+                          <>
+                            <span>
+                              <b>{r.title}</b> ({r.stamps_required} stamp)
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRewardId(r.id);
+                                  setEditRewardTitle(r.title);
+                                  setEditRewardStamps(Number(r.stamps_required));
+                                }}
+                                aria-label="Edit Hadiah"
+                                className="text-[#C6A75E] hover:opacity-80"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === r.id}
+                                onClick={async () => {
+                                  setDeletingId(r.id);
+                                  try {
+                                    await apiFetch(`/owner/rewards/${r.id}`, { method: 'DELETE', token });
+                                    await loadAll(token);
+                                  } finally {
+                                    setDeletingId(null);
+                                  }
+                                }}
+                                aria-label="Hapus Hadiah"
+                                className="text-[#B85C5C] hover:text-red-500 disabled:opacity-50"
+                              >
+                                {deletingId === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1663,7 +1733,12 @@ export default function OwnerDashboardPage() {
                 </p>
               </div>
               <div className="flex justify-center">
-                <CrispQrCode value={customerPortalUrl} size={216} />
+                <CrispQrCode
+                  value={customerPortalUrl}
+                  size={216}
+                  downloadFileName={`qr-meja-${business.slug}.png`}
+                  downloadTitle={business.name}
+                />
               </div>
               <div className="p-3 rounded-2xl bg-[#E8DCC8]/50 dark:bg-[#121826] text-xs font-mono break-all">
                 {customerPortalUrl}
